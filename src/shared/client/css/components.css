@@ -22,6 +22,11 @@ body {
   margin: 0;
 }
 
+/* A hidden element stays hidden when a class gives it a display. */
+[hidden] {
+  display: none !important;
+}
+
 a {
   color: inherit;
   text-decoration-color: var(--line-strong);

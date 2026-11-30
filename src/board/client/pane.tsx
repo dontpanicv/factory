@@ -6,11 +6,12 @@ import { ApiError, get, post } from "../../shared/client/api.ts";
 import { Inline } from "../../shared/client/text.tsx";
 import { fieldOf, type Run } from "./board.tsx";
 import { Composer, type Sent } from "./composer.tsx";
-import { Lease, Message, StateMark, Timeline } from "./message.tsx";
+import { Message, StateMark, Timeline } from "./message.tsx";
 import {
   actorName,
   type BoardQuery,
   boardHref,
+  bodyOf,
   STATE_LABEL,
   stateNow,
   type TaskState,
@@ -59,10 +60,22 @@ const Fact = (props: {
   readonly children: ComponentChildren;
   readonly label: string;
 }) => (
-  <>
+  <div class="fact">
     <dt>{props.label}</dt>
     <dd>{props.children}</dd>
-  </>
+  </div>
+);
+
+/** What a person must read first about a task: why it waits, or how it ended. */
+const Note = (props: {
+  readonly children: ComponentChildren;
+  readonly kind: "bad" | "ok" | "warn";
+  readonly label: string;
+}) => (
+  <p class={`task-card__note task-card__note--${props.kind}`}>
+    <span class="label">{props.label}</span>
+    {props.children}
+  </p>
 );
 
 const FINISHED = new Set<TaskState>(["canceled", "completed", "failed"]);
@@ -219,7 +232,7 @@ const TaskActions = (props: {
   );
 };
 
-/** A task in full, at the top of its thread: its facts, and what a person can do to it now. */
+/** The head of the open thread: its title, and for a task its state, its facts, and what a person can do to it now. */
 const TaskCard = (props: {
   readonly data: ThreadData;
   readonly now: number;
@@ -228,9 +241,15 @@ const TaskCard = (props: {
 }) => {
   const root = props.data.thread.message;
   const { task } = root;
+  // A text of one line is the message itself: it shows below, not as a title.
+  const title =
+    bodyOf(root.text) === null ? null : (
+      <h2 class="task-card__title">{titleOf(root.text)}</h2>
+    );
   if (task === undefined) {
     return (
       <section class="task-card">
+        {title}
         <p class="task-card__hint">
           A thread is a note or a discussion: no one must do it. Make it a task
           to track it.
@@ -242,17 +261,12 @@ const TaskCard = (props: {
   const state = stateNow(task, props.now);
   return (
     <section class="task-card">
-      <div class="task-card__head">
-        <StateMark state={state} />
-        <h2 class="task-card__title">{titleOf(root.text)}</h2>
-      </div>
+      <StateMark state={state} />
+      {title}
       <dl class="task-card__facts">
         <Fact label="owner">{actorName(task.owner)}</Fact>
         {state === "claimed" && task.claim !== null ? (
-          <Fact label="held by">
-            {`${actorName(task.claim.actor)} · `}
-            <Lease until={task.claim.until} />
-          </Fact>
+          <Fact label="held by">{actorName(task.claim.actor)}</Fact>
         ) : null}
         {task.for === null ? null : (
           <Fact label="for">{actorName(task.for)}</Fact>
@@ -270,32 +284,29 @@ const TaskCard = (props: {
             ))}
           </Fact>
         )}
-        {task.blocked === null ? null : (
-          <Fact label="held">
-            {task.blocked.kind ? (
-              <span class="tag">{task.blocked.kind}</span>
-            ) : null}{" "}
-            <Inline text={task.blocked.reason} />
-          </Fact>
-        )}
-        {task.result ? (
-          <Fact label="result">
-            <Inline text={task.result} />
-          </Fact>
-        ) : null}
-        {task.reason ? (
-          <Fact label="reason">
-            <Inline text={task.reason} />
-          </Fact>
-        ) : null}
       </dl>
+      {task.blocked === null ? null : (
+        <Note kind="warn" label={task.blocked.kind || "Needs a person"}>
+          <Inline text={task.blocked.reason} />
+        </Note>
+      )}
+      {task.result ? (
+        <Note kind="ok" label="Result">
+          <Inline text={task.result} />
+        </Note>
+      ) : null}
+      {task.reason ? (
+        <Note kind="bad" label="Reason">
+          <Inline text={task.reason} />
+        </Note>
+      ) : null}
       <TaskActions root={root} run={props.run} />
       <TaskRuns now={props.now} stamp={props.data} taskId={root.id} />
     </section>
   );
 };
 
-/** The pane of the open thread: the task card, the thread, and the reply composer. */
+/** The pane of the open thread, to read it in full: its head, the thread, and the reply composer. */
 export const ThreadPane = (props: {
   readonly data: ThreadData | null;
   /** The labels in use, as `key=value`, for the composer's suggestions. */
@@ -315,11 +326,10 @@ export const ThreadPane = (props: {
     message === root ? (
       <Fragment key={message.id}>
         <Message
-          href={null}
           message={message}
           now={now}
           query={query}
-          taskLine={false}
+          text={bodyOf(message.text) ?? message.text}
         />
         {replies.length === 0 ? null : (
           <div class="divider">
@@ -330,7 +340,6 @@ export const ThreadPane = (props: {
     ) : (
       <Message
         continued={continued}
-        href={null}
         key={message.id}
         message={message}
         now={now}
@@ -348,6 +357,7 @@ export const ThreadPane = (props: {
             class="col-head__meta"
             href={boardHref(query, {
               channel: root.channel,
+              show: "all",
               thread: null,
               view: "channel",
             })}

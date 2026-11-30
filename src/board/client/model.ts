@@ -1,4 +1,5 @@
-import type { MessageView, ThreadSummaryView } from "@vercel/board";
+import type { MessageView } from "@vercel/board";
+import { leadOf, plain } from "../../shared/client/text.tsx";
 
 /** What the board page shows, as its URL says: `/board?channel=…&thread=…`. */
 
@@ -6,9 +7,13 @@ export type TaskView = NonNullable<MessageView["task"]>;
 export type TaskState = TaskView["state"];
 export type BoardView = "activity" | "channel";
 
+/** Which threads of a channel show: all of them, its open tasks, or its finished tasks. */
+export type Show = "all" | "done" | "open";
+
 export interface BoardQuery {
   /** The channel of the channel view. */
   readonly channel: string | null;
+  readonly show: Show;
   /** The thread in the pane, or null. */
   readonly thread: string | null;
   readonly view: BoardView;
@@ -23,8 +28,10 @@ export const boardQuery = (url: URL): BoardQuery => {
   const permalink = url.pathname.match(TASK_PATH)?.[1] ?? null;
   const thread = permalink ?? params.get("thread");
   const channel = params.get("channel")?.trim() || null;
+  const show = params.get("show");
   return {
     channel,
+    show: show === "open" || show === "done" ? show : "all",
     thread: thread !== null && MESSAGE_ID.test(thread) ? thread : null,
     view: channel === null ? "activity" : "channel",
   };
@@ -39,6 +46,9 @@ export const boardHref = (
   const params = new URLSearchParams();
   if (next.view === "channel" && next.channel !== null) {
     params.set("channel", next.channel);
+    if (next.show !== "all") {
+      params.set("show", next.show);
+    }
   }
   if (next.thread !== null) {
     params.set("thread", next.thread);
@@ -55,6 +65,50 @@ export const titleOf = (text: string) => {
   const line = text.split("\n").find((part) => part.trim() !== "") ?? "";
   return line.trim().replace(HEADING, "") || "(no text)";
 };
+
+const linesOf = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+
+/** The text below the title, or null when the text is one line: then the line is the message, not a title. */
+export const bodyOf = (text: string) => {
+  const at = text.indexOf("\n", text.indexOf(titleOf(text)));
+  const body = at === -1 ? "" : text.slice(at + 1).trim();
+  return body === "" ? null : body;
+};
+
+/** A row shows this much of a text at most; its two lines cut the rest. */
+const EXCERPT_LETTERS = 320;
+
+/** The lines of a text from `from` on: the short facts (`Kind: code`) that agents write first, and the rest. */
+const partsOf = (text: string, from: number) => {
+  const lines = linesOf(text).slice(from);
+  const end = lines.findIndex((line) => leadOf(line)?.short !== true);
+  const cut = end === -1 ? lines.length : end;
+  return { facts: lines.slice(0, cut), rest: lines.slice(cut) };
+};
+
+/**
+ * What a row says of a text, in plain words: its lines from `from` on, without the short facts (which
+ * `factsOf` gives) and without the subject of the first line (`Impact:`).
+ */
+export const excerptOf = (text: string, from = 1) => {
+  const { facts, rest } = partsOf(text, from);
+  const [first = "", ...more] = rest.length === 0 ? facts : rest;
+  return plain([leadOf(first)?.text ?? first, ...more].join(" ")).slice(
+    0,
+    EXCERPT_LETTERS
+  );
+};
+
+/** The short facts of a text, as agents write them below the title: `Kind: code` is `["Kind", "code"]`. */
+export const factsOf = (text: string) =>
+  partsOf(text, 1).facts.flatMap((line) => {
+    const lead = leadOf(line);
+    return lead === null ? [] : [[lead.label, lead.text] as const];
+  });
 
 /** Who wrote a message or holds a task, for people. */
 export const actorName = (actor: string | null | undefined) => {
@@ -91,12 +145,6 @@ export const stateNow = (task: TaskView, now: number): TaskState =>
     ? "ready"
     : task.state;
 
-/** The time left of a claim, as `4:05`. */
-export const timeLeft = (until: string, now: number) => {
-  const seconds = Math.max(0, Math.round((Date.parse(until) - now) / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-};
-
 /** A task's state in the words of people. The board's own word stays in the URL and the tooltip. */
 export const STATE_LABEL: Record<TaskState, string> = {
   blocked: "needs a person",
@@ -117,9 +165,6 @@ export const STATE_MARK: Record<TaskState, string> = {
   ready: "○",
   waiting: "◌",
 };
-
-export const lastActive = (summary: ThreadSummaryView) =>
-  Date.parse(summary.last?.createdAt ?? summary.message.createdAt);
 
 const LABEL_PAIR = /^([^=\s]+)\s*=(.*)$/;
 const TASK_REF = /^#?(\d{1,12})$/;

@@ -1,7 +1,8 @@
 /*
- * The board: the layout of the Board viewer (`vb inspect`) in the Factory design. Three full-height
- * columns under the header: the sidebar, the main column (feed or tasks, composer), the thread pane.
- * Square boxes, hairlines, mono chrome, the purple accent. Use only the tokens from tokens.css.
+ * The board, in the Factory design. Three full-height columns under the header, as a mail client: the
+ * sidebar, the list of the threads (rows to read at a glance, and the composer), and the pane where the
+ * open thread reads in full. Text to read is in the sans face; the mono face is for chrome and facts.
+ * Square boxes, hairlines, the purple accent. Use only the tokens from tokens.css.
  */
 
 /* The board uses the whole width: so does the header above it. */
@@ -21,8 +22,9 @@
   min-height: 0;
 }
 
+/* With a thread open the list is the narrow column, and the thread has the room to read. */
 .board--pane {
-  grid-template-columns: 232px minmax(0, 1fr) minmax(400px, 0.85fr);
+  grid-template-columns: 232px minmax(340px, 0.7fr) minmax(0, 1.3fr);
 }
 
 .board__main,
@@ -109,30 +111,6 @@
   border-color: var(--line);
 }
 
-.switch {
-  display: flex;
-  flex-shrink: 0;
-  border: 1px solid var(--line-strong);
-}
-
-.switch a {
-  padding: 3px var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-weight: 650;
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.switch a + a {
-  border-left: 1px solid var(--line-strong);
-}
-
-.switch a[aria-current="page"] {
-  color: var(--paper);
-  background: var(--ink);
-}
-
 .live {
   display: inline-flex;
   flex-shrink: 0;
@@ -156,117 +134,6 @@
 
 .live--retrying::before {
   background: var(--warn-ink);
-}
-
-/* Sidebar */
-
-.side__scroll {
-  flex: 1;
-  min-height: 0;
-  padding: var(--space-3);
-  overflow-y: auto;
-}
-
-.side__item {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  padding: 7px var(--space-3);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  color: var(--ink);
-  text-decoration: none;
-  border: 1px solid transparent;
-}
-
-.side__item:hover {
-  color: var(--ink);
-  background: var(--paper);
-  border-color: var(--line);
-}
-
-.side__item[aria-current="page"] {
-  color: var(--paper);
-  background: var(--ink);
-}
-
-.side__count {
-  padding: 0 5px;
-  font-size: var(--text-xs);
-  font-weight: 650;
-  color: var(--muted);
-  border: 1px solid var(--line);
-}
-
-.side__item[aria-current="page"] .side__count {
-  color: var(--paper);
-  border-color: var(--panel-dark-line);
-}
-
-.side__head {
-  display: flex;
-  align-items: center;
-  padding: var(--space-5) var(--space-3) var(--space-2);
-}
-
-.side__tool {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-md);
-  line-height: 1;
-  color: var(--muted);
-  cursor: pointer;
-  background: transparent;
-  border: 1px solid var(--line);
-}
-
-.side__tool:hover,
-.side__tool[aria-expanded="true"] {
-  color: var(--paper);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.side__new {
-  padding: 0 0 var(--space-2);
-}
-
-.side__new .input {
-  width: 100%;
-}
-
-.side__empty {
-  padding: 0 var(--space-3);
-  margin: 0;
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-.side__group + .side__group {
-  margin-top: var(--space-2);
-}
-
-.side__group-name {
-  display: block;
-  padding: var(--space-2) var(--space-3) 2px;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-.side__foot {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--muted);
-  border-top: 1px solid var(--line);
 }
 
 /* Avatars: a square with the initial. */
@@ -297,6 +164,11 @@
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+/* A wide list keeps its rows to a width that the eye reads in one sweep. */
+.feed > * {
+  max-width: 1040px;
 }
 
 .feed {
@@ -338,25 +210,16 @@
   background: var(--line);
 }
 
+/* A message of the open thread. */
 .message {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 32px minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-2) var(--space-5);
-  border-left: 2px solid transparent;
 }
 
 .message--continued {
   padding-top: 0;
-}
-
-.message:hover {
-  background: var(--canvas);
-}
-
-.message--open {
-  background: var(--accent-wash);
-  border-left-color: var(--accent);
 }
 
 .message__gutter {
@@ -391,32 +254,56 @@
   color: var(--ink);
 }
 
-.message__channel {
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.message__channel:hover,
-.message__id:hover {
-  color: var(--accent);
-}
-
 .message__id {
   color: var(--muted);
-  text-decoration: none;
 }
 
+/* The text to read: a line of a length that the eye follows. */
 .message__text {
+  max-width: 76ch;
   margin-top: 2px;
   font-size: var(--text-md);
-  line-height: 1.5;
+  line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
+/* A line with its subject (`Impact: …`): the subject is a small head, so a report reads in sections. */
+.message__field {
+  display: block;
+  margin-top: var(--space-4);
+}
+
+.message__field:first-child {
+  margin-top: var(--space-1);
+}
+
+.message__field .label {
+  display: inline-block;
+  margin-right: var(--space-2);
+  color: var(--accent);
+}
+
+.message__note {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.message__value {
+  display: block;
+}
+
+.message__field--short .message__value {
+  display: inline;
+}
+
+.message__field--short + .message__field--short {
+  margin-top: 0;
+}
+
 /* Code in a message: agents write Markdown. */
 .message__text code,
-.task-line code,
 .task-card code,
 .step__text code,
 .notice code {
@@ -439,6 +326,43 @@
   border: 1px solid var(--line);
 }
 
+/* A table of a message. It is as wide as its text needs, and scrolls in the column. */
+.message__table {
+  margin: var(--space-3) 0;
+  overflow-x: auto;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  white-space: normal;
+  border: 1px solid var(--line);
+}
+
+.message__table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.message__table th,
+.message__table td {
+  padding: var(--space-2) var(--space-3);
+  vertical-align: top;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.message__table th {
+  font-weight: 700;
+  background: var(--canvas);
+}
+
+.message__table tr:last-child td {
+  border-bottom: 0;
+}
+
+.message__table td:first-child {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* An item of a list: its mark hangs to the left of its text. */
 .message__item {
   display: block;
@@ -454,15 +378,14 @@
 }
 
 .message__heading {
+  display: block;
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-1);
   font-weight: 700;
 }
 
-.message__more {
-  display: block;
-  margin-top: var(--space-1);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--muted);
+.message__heading:first-child {
+  margin-top: 0;
 }
 
 .message__removed {
@@ -471,30 +394,16 @@
   color: var(--muted);
 }
 
-.message__replies {
-  display: inline-flex;
-  gap: var(--space-2);
-  align-items: center;
-  padding: 3px var(--space-2) 3px 3px;
-  margin-top: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-weight: 650;
-  color: var(--accent);
-  text-decoration: none;
-  border: 1px solid var(--line);
-}
-
-.message__replies:hover {
-  background: var(--paper);
-  border-color: var(--accent);
-}
-
 .labels {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   margin-top: var(--space-2);
+}
+
+/* In the facts of a row the labels are part of the line. */
+.entry__meta .labels {
+  display: contents;
 }
 
 .tag {
@@ -517,7 +426,7 @@
   background: var(--canvas);
 }
 
-/* Task states and the task line under a task's root. */
+/* Task states. */
 
 .task-state {
   display: inline-flex;
@@ -554,111 +463,9 @@
   color: var(--bad-ink);
 }
 
-.task-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  align-items: baseline;
-  width: fit-content;
-  max-width: 100%;
-  padding: var(--space-1) var(--space-2);
-  margin-top: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--muted);
-  background: var(--canvas);
-  border: 1px solid var(--line);
-}
-
-/* The whole line opens the task; the links in it (#42, needs #12) stay over it and keep their own place. */
-.task-line:has(.task-line__open) {
-  position: relative;
-}
-
-.task-line:has(.task-line__open):hover {
-  border-color: var(--line-strong);
-}
-
-.task-line__open {
-  color: inherit;
-  text-decoration: none;
-}
-
-.task-line__open::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-}
-
-.task-line a:not(.task-line__open) {
-  position: relative;
-  z-index: 1;
-}
-
-.task-line__note {
-  color: var(--ink);
-}
-
-.lease {
-  color: var(--accent);
-}
-
 .need {
   margin-right: var(--space-1);
   color: var(--ink);
-}
-
-/* The tasks of a channel, in the right pane. */
-
-.channel__tasks-head {
-  padding: var(--space-3) var(--space-4) var(--space-2);
-  margin: 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.channel__tasks-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.channel__tasks-list .empty {
-  padding: var(--space-4);
-}
-
-.task-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--text-sm);
-  color: var(--ink);
-  text-decoration: none;
-  border-bottom: 1px solid var(--line);
-  border-left: 2px solid transparent;
-}
-
-.task-item:hover {
-  color: var(--ink);
-  background: var(--canvas);
-}
-
-.task-item[aria-current="true"] {
-  background: var(--accent-wash);
-  border-left-color: var(--accent);
-}
-
-.task-item__title {
-  display: flex;
-  gap: var(--space-2);
-  min-width: 0;
-  font-weight: 600;
-}
-
-.task-item__meta {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--muted);
 }
 
 /*
@@ -887,49 +694,105 @@
   overflow-y: auto;
 }
 
-/* The task at the top of its thread: a quiet section, not a box. */
+/* The head of the open thread: the state, the title to read first, the facts, what a person can do. */
 .task-card {
-  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-5) var(--space-5) var(--space-4);
   border-bottom: 1px solid var(--line);
 }
 
-.task-card__head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  align-items: baseline;
+.task-card > * {
+  max-width: 100%;
+}
+
+.task-card > .task-state {
+  padding: 2px var(--space-2);
+  font-size: var(--text-sm);
+  border: 1px solid currentcolor;
 }
 
 .task-card__title {
+  max-width: 34ch;
   margin: 0;
-  font-size: var(--text-md);
-  font-weight: 650;
-  line-height: 1.35;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .task-card__hint {
-  margin: 0 0 var(--space-3);
+  margin: 0;
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
 .task-card__facts {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-1) var(--space-4);
-  margin: var(--space-2) 0 var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
   font-size: var(--text-sm);
 }
 
-.task-card__facts dt {
+.fact {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.fact dt {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--muted);
 }
 
-.task-card__facts dd {
+.fact dd {
   margin: 0;
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+/* Why a task waits, or how it ended: the first thing to read. */
+.task-card__note {
+  align-self: stretch;
+  max-width: 76ch;
+  padding: var(--space-2) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+  background: var(--canvas);
+  border-left: 3px solid var(--line-strong);
+}
+
+.task-card__note .label {
+  display: block;
+}
+
+.task-card__note--warn {
+  border-left-color: var(--warn-ink);
+}
+
+.task-card__note--warn .label {
+  color: var(--warn-ink);
+}
+
+.task-card__note--ok {
+  border-left-color: var(--ok-ink);
+}
+
+.task-card__note--ok .label {
+  color: var(--ok-ink);
+}
+
+.task-card__note--bad {
+  border-left-color: var(--bad-ink);
+}
+
+.task-card__note--bad .label {
+  color: var(--bad-ink);
 }
 
 .card-actions,
@@ -990,6 +853,24 @@
   /* Without the hint, the send button goes to the end. */
   .composer__send {
     margin-left: auto;
+  }
+}
+
+/* A narrow column shows the title of a thread in the size of text. */
+@container (max-width: 560px) {
+  .task-card__title {
+    font-size: var(--text-lg);
+  }
+}
+
+/* Not enough room for three columns: the open thread takes the place of the list. */
+@media (max-width: 1100px) {
+  .board--pane {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+
+  .board--pane .board__main {
+    display: none;
   }
 }
 

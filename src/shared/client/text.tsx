@@ -2,6 +2,14 @@ import type { VNode } from "preact";
 
 /** Text as a page shows it: links, and the Markdown that agents write. */
 
+const MARKS = /`|\*\*/g;
+/** The bars and the rules of a Markdown table, and space of more than one letter. */
+const GAPS = /(?:\s|\|(?:\s*:?-+:?\s*\|)*)+/g;
+
+/** A text in plain words, on one line: without the marks of Markdown. A row of a list shows it. */
+export const plain = (text: string) =>
+  text.replace(MARKS, "").replace(GAPS, " ").trim();
+
 /** A URL in text, without the punctuation that ends its sentence. */
 const URL_TEXT = /https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?]/g;
 
@@ -60,6 +68,21 @@ const LINK = /^\[([^\]]+)\]\((.+)\)$/;
 const HEADING = /^#{1,6}\s+(.+)$/;
 const ITEM = /^\s*([-*]|\d+[.)])\s+(.+)$/;
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
+/** A line that is one strong phrase: agents use it as a heading. */
+const STRONG_LINE = /^\*\*([^*]+)\*\*:?$/;
+/** `Impact: …`, `Evidence (logs, 24h): …`, `**Coverage:** …`: a subject of three words at most, then its text. */
+const LEAD =
+  /^(?:\*\*)?([A-Z][\w&/-]*(?: [\w&/-]+){0,2})( \([^)]*\))?:(?:\*\*)?\s+(\S.*)$/;
+/** A text this short stays on the line of its subject: `Kind: code`. */
+const SHORT_LETTERS = 40;
+
+/** A line that starts with its subject (`Impact: …`), in its parts, or null. Agents write reports in such lines. */
+export const leadOf = (line: string) => {
+  const [, label, note = "", text] = line.trim().match(LEAD) ?? [];
+  return label === undefined || text === undefined
+    ? null
+    : { label, note: note.trim(), short: text.length <= SHORT_LETTERS, text };
+};
 
 /** One marked part of a line: `code`, **strong**, or a [link](url). */
 const Marked = (props: { readonly part: string }) => {
@@ -96,19 +119,107 @@ export const Inline = (props: { readonly text: string }) => {
   );
 };
 
-/** Text without code blocks: a heading, the items of a list and the rows of a table show as such. */
+const TABLE_RULE = /^\|(?:\s*:?-+:?\s*\|)+$/;
+
+/**
+ * The rows of a Markdown table as a table: the first row is its head.
+ * shortcut: a `|` in the code of a cell also divides the cell; parse the cells with their code when agents write such tables.
+ */
+const Table = (props: { readonly rows: readonly string[] }) => {
+  let at = 0;
+  const cells = (row: string, top: boolean) =>
+    row
+      .slice(1, -1)
+      .split("|")
+      .map((cell) => {
+        at += 1;
+        return top ? (
+          <th key={at}>
+            <Inline text={cell.trim()} />
+          </th>
+        ) : (
+          <td key={at}>
+            <Inline text={cell.trim()} />
+          </td>
+        );
+      });
+  const [head = "", ...body] = props.rows.filter(
+    (row) => !TABLE_RULE.test(row)
+  );
+  return (
+    <div class="message__table">
+      <table>
+        <thead>
+          <tr>{cells(head, true)}</tr>
+        </thead>
+        <tbody>
+          {body.map((row) => {
+            at += 1;
+            return <tr key={at}>{cells(row, false)}</tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+/**
+ * A line that is a block of its own: an item of a list, a heading, or, in a report, a line with its subject.
+ * Null: plain text.
+ */
+const blockOf = (line: string, key: number, report: boolean): VNode | null => {
+  const [, mark = "", item = ""] = line.match(ITEM) ?? [];
+  if (item !== "") {
+    // A list with numbers keeps its numbers.
+    const bullet = mark.length === 1 ? "•" : mark;
+    return (
+      <span class="message__item" key={key}>
+        <span class="message__mark">{bullet}</span>
+        <Inline text={item} />
+      </span>
+    );
+  }
+  const [, heading = ""] =
+    line.match(HEADING) ?? line.trim().match(STRONG_LINE) ?? [];
+  if (heading !== "") {
+    return (
+      <strong class="message__heading" key={key}>
+        <Inline text={heading} />
+      </strong>
+    );
+  }
+  const lead = report ? leadOf(line) : null;
+  return lead === null ? null : (
+    <span
+      class={
+        lead.short ? "message__field message__field--short" : "message__field"
+      }
+      key={key}
+    >
+      <span class="label">{lead.label}</span>
+      {lead.note === "" ? null : <span class="message__note">{lead.note}</span>}
+      <span class="message__value">
+        <Inline text={lead.text} />
+      </span>
+    </span>
+  );
+};
+
+/** Text without code blocks: a heading, a line with its subject, the items of a list and the rows of a table show as such. */
 const Prose = (props: { readonly text: string }) => {
   const out: (VNode | string)[] = [];
   const lines = props.text.split("\n");
+  // A report has more than one line with a subject. One such line is a sentence with a colon.
+  const report = lines.filter((line) => leadOf(line) !== null).length > 1;
   let table: string[] = [];
   let at = 0;
+  // The entries of `out` that are empty lines at its end: a block has its own space above it.
+  let empty = 0;
   const endTable = () => {
     if (table.length > 0) {
-      out.push(
-        <pre class="message__code" key={`table-${at}`}>
-          {table.join("\n")}
-        </pre>
-      );
+      out.length -= empty;
+      empty = 0;
+      out.push(<Table key={`table-${at}`} rows={table} />);
       table = [];
     }
   };
@@ -119,26 +230,14 @@ const Prose = (props: { readonly text: string }) => {
       continue;
     }
     endTable();
-    const [, mark = "", item = ""] = line.match(ITEM) ?? [];
-    const [, heading = ""] = line.match(HEADING) ?? [];
-    // A list with numbers keeps its numbers.
-    const bullet = mark.length === 1 ? "•" : mark;
-    if (item !== "") {
-      out.push(
-        <span class="message__item" key={at}>
-          <span class="message__mark">{bullet}</span>
-          <Inline text={item} />
-        </span>
-      );
-    } else if (heading === "") {
+    const block = blockOf(line, at, report);
+    if (block === null) {
       out.push(<Inline key={at} text={line} />, "\n");
+      empty = line.trim() === "" ? empty + 2 : 0;
     } else {
-      out.push(
-        <strong class="message__heading" key={at}>
-          <Inline text={heading} />
-        </strong>,
-        "\n"
-      );
+      out.length -= empty;
+      empty = 0;
+      out.push(block);
     }
   }
   endTable();

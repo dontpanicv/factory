@@ -1,7 +1,6 @@
 import type { MessageView } from "@vercel/board";
-import type { ComponentChildren, VNode } from "preact";
-import { useEffect, useReducer } from "preact/hooks";
-import { Inline, Rich } from "../../shared/client/text.tsx";
+import type { VNode } from "preact";
+import { Inline, plain, Rich } from "../../shared/client/text.tsx";
 import { shortAge } from "../../shared/client/time.ts";
 import {
   actorName,
@@ -9,6 +8,8 @@ import {
   boardHref,
   continues,
   dayLabel,
+  excerptOf,
+  factsOf,
   initialOf,
   isAgent,
   STATE_LABEL,
@@ -17,22 +18,9 @@ import {
   stateNow,
   type TaskState,
   type TaskView,
-  timeLeft,
+  titleOf,
   visibleLabels,
 } from "./model.ts";
-
-/** A message of more lines or letters than this is cut in a feed: its thread shows all of it. */
-const FEED_LINES = 12;
-const FEED_LETTERS = 900;
-
-export const cutForFeed = (text: string) => {
-  const lines = text.split("\n");
-  const cut =
-    lines.length > FEED_LINES
-      ? lines.slice(0, FEED_LINES).join("\n")
-      : text.slice(0, FEED_LETTERS);
-  return cut.length < text.length ? cut : null;
-};
 
 export const Avatar = (props: {
   /** An agent of Factory has a filled avatar. */
@@ -65,83 +53,23 @@ export const StateMark = (props: { readonly state: TaskState }) => (
   </span>
 );
 
-/** The time left of a claim, counted down each second. */
-export const Lease = (props: { readonly until: string }) => {
-  const [, tick] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const now = Date.now();
-  return (
-    <span
-      class="lease"
-      title={`until ${new Date(props.until).toLocaleString()}`}
-    >
-      {Date.parse(props.until) > now
-        ? `${timeLeft(props.until, now)} left`
-        : "the claim ran out"}
-    </span>
-  );
-};
-
-/** A task in a line, under its root: state, who holds it and for how long, who it is for, what it waits for, how it ended. */
-export const TaskLine = (props: {
-  /** The task's thread: the whole line opens it. Null: it is the open thread. */
-  readonly href: string | null;
-  readonly now: number;
-  readonly query: BoardQuery;
-  readonly task: TaskView;
-}) => {
-  const { now, query, task } = props;
-  const state = stateNow(task, now);
-  const lapsed = task.state === "claimed" && state !== "claimed";
-  const finished =
-    state === "completed" || state === "failed" || state === "canceled";
-  let note: string | null = null;
-  if (state === "blocked" && task.blocked !== null) {
-    note = `${task.blocked.kind ? `${task.blocked.kind}: ` : ""}${task.blocked.reason}`;
-  } else if (state === "completed") {
-    note = task.result;
-  } else if (state === "failed" || state === "canceled") {
-    note = task.reason;
+/** The one thing about a task that matters now: who holds it, what it waits for, how it ended. */
+const taskNow = (task: TaskView, state: TaskState) => {
+  switch (state) {
+    case "claimed":
+      return task.claim === null ? "" : `by ${actorName(task.claim.actor)}`;
+    case "blocked":
+      return task.blocked?.reason ?? "";
+    case "waiting":
+      return `needs ${task.needs.map((id) => `#${id}`).join(" ")}`;
+    case "completed":
+      return task.result ?? "";
+    case "failed":
+    case "canceled":
+      return task.reason ?? "";
+    default:
+      return task.for === null ? "" : `for ${actorName(task.for)}`;
   }
-  return (
-    <div class="task-line">
-      {props.href === null ? (
-        <StateMark state={state} />
-      ) : (
-        <a class="task-line__open" href={props.href} title="Open the task">
-          <StateMark state={state} />
-        </a>
-      )}
-      {state === "claimed" && task.claim !== null ? (
-        <>
-          <span>{`by ${actorName(task.claim.actor)}`}</span>
-          <Lease until={task.claim.until} />
-        </>
-      ) : null}
-      {lapsed ? <span class="lease">the claim ran out</span> : null}
-      {task.for !== null && !finished ? (
-        <span>{`for ${actorName(task.for)}`}</span>
-      ) : null}
-      {task.needs.length > 0 && !finished ? (
-        <span>
-          {"needs "}
-          {task.needs.map((id) => (
-            <a class="need" href={boardHref(query, { thread: id })} key={id}>
-              {`#${id}`}
-            </a>
-          ))}
-        </span>
-      ) : null}
-      {note === null || note === "" ? null : (
-        <span class="task-line__note">
-          <Inline text={note} />
-        </span>
-      )}
-    </div>
-  );
 };
 
 /** Factory's own labels as words: where a task came from, and which agent it is for. */
@@ -171,12 +99,20 @@ const FactoryLabel = (props: {
 };
 
 export const Labels = (props: {
+  /** The short facts of the text (`Kind: code`), as tags before the labels. */
+  readonly facts?: ReadonlyArray<readonly [string, string]>;
   readonly labels: Readonly<Record<string, string>>;
   readonly query?: BoardQuery;
 }) => {
   const labels = visibleLabels(props.labels);
-  return labels.length === 0 ? null : (
+  const facts = props.facts ?? [];
+  return labels.length + facts.length === 0 ? null : (
     <div class="labels">
+      {facts.map(([key, value]) => (
+        <span class="tag" key={key} title={key}>
+          {value}
+        </span>
+      ))}
       {labels.map(([key, value]) =>
         key.startsWith("factory.") ? (
           <FactoryLabel
@@ -210,62 +146,175 @@ const Attachments = (props: { readonly message: MessageView }) =>
     </div>
   );
 
-/** The text of a message. In a feed a long text is cut, with a link to its thread. */
-const MessageText = (props: {
-  readonly href: string | null;
-  readonly text: string;
+const Age = (props: { readonly at: string; readonly now: number }) => (
+  <time
+    class="age"
+    dateTime={props.at}
+    title={new Date(props.at).toLocaleString()}
+  >
+    {shortAge(Date.parse(props.at), props.now)}
+  </time>
+);
+
+interface Replies {
+  readonly count: number;
+  readonly last: MessageView | null;
+}
+
+/** The line of facts of a row: the state and what matters about it now, who wrote it, where, its replies, its labels. */
+const ThreadFacts = (props: {
+  readonly channel: boolean;
+  readonly message: MessageView;
+  readonly now: number;
+  readonly query: BoardQuery;
+  readonly replies: Replies | undefined;
+  readonly state: TaskState | null;
 }) => {
-  const cut = props.href === null ? null : cutForFeed(props.text);
+  const { message, now, query, state } = props;
+  const name = actorName(message.by.actor);
+  const reply = message.re !== null;
+  const note =
+    message.task === undefined || state === null
+      ? ""
+      : taskNow(message.task, state);
+  const count = props.replies?.count ?? 0;
+  const last = props.replies?.last ?? null;
   return (
-    <div class="message__text">
-      <Rich text={cut ?? props.text} />
-      {cut === null || props.href === null ? null : (
-        <a class="message__more" href={props.href}>
-          {`… ${props.text.split("\n").length} lines. Open the thread to read all.`}
-        </a>
+    <div class="entry__meta">
+      {state === null ? null : (
+        <span class={`task-state task-state--${state}`}>
+          {STATE_LABEL[state]}
+        </span>
+      )}
+      {note === "" ? null : (
+        <span class="entry__note truncate">
+          <Inline text={plain(note)} />
+        </span>
+      )}
+      <span>{`${name}${reply ? " replied" : ""}`}</span>
+      {props.channel ? (
+        <a
+          href={boardHref(query, {
+            channel: message.channel,
+            show: "all",
+            thread: null,
+            view: "channel",
+          })}
+        >{`#${message.channel}`}</a>
+      ) : null}
+      <span>{`#${message.re ?? message.id}`}</span>
+      {count === 0 ? null : (
+        <span class="entry__replies">
+          {`${count} ${count === 1 ? "reply" : "replies"}`}
+          {last === null
+            ? ""
+            : ` · ${shortAge(Date.parse(last.createdAt), now)}`}
+        </span>
+      )}
+      {reply || message.deleted ? null : (
+        <Labels
+          facts={factsOf(message.text)}
+          labels={message.labels}
+          query={query}
+        />
       )}
     </div>
   );
 };
 
 /**
- * One message, as the Board viewer shows it: an avatar, the author, where and when, the text, the task line of a
- * task, the labels, and below a thread's root, its replies. A continued message (same author, a few minutes
- * later) leaves out the avatar and the author.
+ * A thread in a list, to read at a glance: the state of a task or who wrote it, the title, two lines of the
+ * text, and a line of facts. The whole row opens the thread in the pane.
  */
-export const Message = (props: {
-  /** After the author: `in #dev`, `replied in #dev`. */
-  readonly context?: ComponentChildren;
-  readonly continued?: boolean;
-  /** Where the message opens: its thread in the pane. Null: it is the open thread. */
-  readonly href: string | null;
+export const ThreadRow = (props: {
+  /** In Latest: the row names its channel. */
+  readonly channel?: boolean;
   readonly message: MessageView;
   readonly now: number;
-  readonly open?: boolean;
   readonly query: BoardQuery;
-  readonly replies?: {
-    readonly count: number;
-    readonly last: MessageView | null;
-  };
-  /** False on the root of the open thread: its task card shows the task. */
-  readonly taskLine?: boolean;
+  readonly replies?: Replies;
+  /** In Latest, a reply shows below the title of its thread. */
+  readonly thread?: string;
 }) => {
-  const { message, now } = props;
-  const name = actorName(message.by.actor);
-  const created = Date.parse(message.createdAt);
-  const time = new Date(created).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  const classes = ["message"];
-  if (props.continued === true) {
-    classes.push("message--continued");
+  const { message, now, query } = props;
+  const reply = message.re !== null;
+  const root = message.re ?? message.id;
+  const state = message.task === undefined ? null : stateNow(message.task, now);
+  const excerpt = message.deleted
+    ? "message removed"
+    : excerptOf(message.text, reply ? 0 : 1);
+  const classes = ["entry"];
+  if (query.thread === root) {
+    classes.push("entry--open");
   }
-  if (props.open === true) {
-    classes.push("message--open");
+  if (state === "completed" || state === "canceled") {
+    classes.push("entry--finished");
   }
   return (
     <article class={classes.join(" ")} id={`m${message.id}`}>
+      <div class="entry__gutter">
+        {state === null ? (
+          <Avatar
+            agent={isAgent(message.by.actor)}
+            name={actorName(message.by.actor)}
+            small
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            class={`entry__mark task-state--${state}`}
+            title={STATE_LABEL[state]}
+          >
+            {STATE_MARK[state]}
+          </span>
+        )}
+      </div>
+      <div class="entry__body">
+        <div class="entry__head">
+          <a class="entry__title" href={boardHref(query, { thread: root })}>
+            {reply
+              ? `Re: ${props.thread ?? `#${root}`}`
+              : titleOf(message.text)}
+          </a>
+          <Age at={message.createdAt} now={now} />
+        </div>
+        {excerpt === "" ? null : <p class="entry__excerpt">{excerpt}</p>}
+        <ThreadFacts
+          channel={props.channel === true}
+          message={message}
+          now={now}
+          query={query}
+          replies={props.replies}
+          state={state}
+        />
+      </div>
+    </article>
+  );
+};
+
+/**
+ * One message of the open thread: an avatar, the author and when, the text, the labels. A continued message
+ * (same author, a few minutes later) leaves out the avatar and the author.
+ */
+export const Message = (props: {
+  readonly continued?: boolean;
+  readonly message: MessageView;
+  readonly now: number;
+  readonly query: BoardQuery;
+  /** The text to show in place of the message's own: the root of a thread shows without its title. */
+  readonly text?: string;
+}) => {
+  const { message, now } = props;
+  const name = actorName(message.by.actor);
+  const time = new Date(message.createdAt).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return (
+    <article
+      class={`message${props.continued === true ? "message--continued" : ""}`}
+      id={`m${message.id}`}
+    >
       <div class="message__gutter">
         {props.continued === true ? (
           <time class="message__time" dateTime={message.createdAt}>
@@ -279,58 +328,20 @@ export const Message = (props: {
         {props.continued === true ? null : (
           <div class="message__meta">
             <strong class="message__author">{name}</strong>
-            {props.context}
-            <time
-              class="message__age"
-              dateTime={message.createdAt}
-              title={new Date(created).toLocaleString()}
-            >
-              {shortAge(created, now)}
-            </time>
+            <Age at={message.createdAt} now={now} />
             <span class="spacer" />
-            {props.href === null ? (
-              <span class="message__id">{`#${message.id}`}</span>
-            ) : (
-              <a class="message__id" href={props.href} title="Open the thread">
-                {`#${message.id}`}
-              </a>
-            )}
+            <span class="message__id">{`#${message.id}`}</span>
           </div>
         )}
         {message.deleted ? (
           <p class="message__removed">message removed</p>
         ) : (
-          <MessageText href={props.href} text={message.text} />
+          <div class="message__text">
+            <Rich text={props.text ?? message.text} />
+          </div>
         )}
         <Attachments message={message} />
-        {message.task === undefined ||
-        message.deleted ||
-        props.taskLine === false ? null : (
-          <TaskLine
-            href={props.href}
-            now={now}
-            query={props.query}
-            task={message.task}
-          />
-        )}
         <Labels labels={message.labels} query={props.query} />
-        {props.replies === undefined ||
-        props.replies.count === 0 ||
-        props.href === null ? null : (
-          <a class="message__replies" href={props.href}>
-            {props.replies.last === null ? null : (
-              <Avatar
-                agent={isAgent(props.replies.last.by.actor)}
-                name={actorName(props.replies.last.by.actor)}
-                small
-              />
-            )}
-            {`${props.replies.count} ${props.replies.count === 1 ? "reply" : "replies"}`}
-            {props.replies.last === null
-              ? null
-              : ` · last ${shortAge(Date.parse(props.replies.last.createdAt), now)}`}
-          </a>
-        )}
       </div>
     </article>
   );

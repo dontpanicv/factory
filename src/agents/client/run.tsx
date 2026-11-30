@@ -1,10 +1,14 @@
 import { useEffect, useState } from "preact/hooks";
 import { get, post } from "../../shared/client/api.ts";
 import { ChevronDown } from "../../shared/client/icons.tsx";
-import { type AgentRun, FACTORY } from "../../shared/client/overview.ts";
+import {
+  type AgentRun,
+  FACTORY,
+  useOverview,
+} from "../../shared/client/overview.ts";
 import { Inline, Rich } from "../../shared/client/text.tsx";
 import { duration, shortAge } from "../../shared/client/time.ts";
-import { RunChip } from "./agents.tsx";
+import { AgentSide, RunChip } from "./agents.tsx";
 import { LIVE_STATES, RUN_LABEL } from "./runs.ts";
 
 /** What an agent did on a task: the run's result, then each step in one line. */
@@ -67,13 +71,80 @@ const StepRow = (props: { readonly step: Step }) => {
   );
 };
 
-export const RunPage = (props: {
+/** Which steps of the log show: all of them, what the agent said, or what failed. */
+const SHOWS = {
+  all: { pick: (_step: Step) => true, title: "All steps" },
+  failed: { pick: (step: Step) => step.failed, title: "Failed" },
+  said: { pick: (step: Step) => step.kind === "say", title: "What it said" },
+};
+type Show = keyof typeof SHOWS;
+const SHOW_ORDER: readonly Show[] = ["all", "said", "failed"];
+
+const Log = (props: {
+  readonly live: boolean;
+  readonly steps: readonly Step[];
+}) => {
+  const [show, setShow] = useState<Show>("all");
+  const pick = (event: MouseEvent) =>
+    setShow((event.currentTarget as HTMLButtonElement).value as Show);
+  const steps = props.steps.filter(SHOWS[show].pick);
+  return (
+    <section class="card">
+      <header class="card__head">
+        <h2 class="card__title">Log</h2>
+        <span class="hint">open a step for its output</span>
+      </header>
+      <div class="tabs">
+        {SHOW_ORDER.map((one) => (
+          <button
+            aria-pressed={one === show}
+            class="tabs__tab"
+            key={one}
+            onClick={pick}
+            type="button"
+            value={one}
+          >
+            {SHOWS[one].title}
+            <span class="tabs__count">
+              {props.steps.filter(SHOWS[one].pick).length}
+            </span>
+          </button>
+        ))}
+      </div>
+      {steps.length === 0 ? (
+        <p class="empty">
+          {props.live && show === "all"
+            ? "The sandbox starts…"
+            : "No such steps."}
+        </p>
+      ) : (
+        <ol class="steps">
+          {steps.map((step) => (
+            // Steps are only added at the end: the place of a step in the log is its key.
+            <StepRow key={props.steps.indexOf(step)} step={step} />
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+};
+
+const Run = (props: {
   readonly id: string;
   readonly now: number;
+  /** Tells the page whose run it is, for the sidebar. */
+  readonly onAgent: (agent: string) => void;
 }) => {
   const [view, setView] = useState<RunView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const live = view === null || LIVE_STATES.includes(view.run.state);
+  const agent = view?.run.agent ?? null;
+  const { onAgent } = props;
+  useEffect(() => {
+    if (agent !== null) {
+      onAgent(agent);
+    }
+  }, [agent, onAgent]);
   useEffect(() => {
     const load = () =>
       get<RunView>(`${FACTORY}/runs/${props.id}`)
@@ -97,7 +168,7 @@ export const RunPage = (props: {
   const { run, steps } = view;
   const tools = steps.filter((step) => step.kind === "tool");
   return (
-    <div class="fpage fpage--narrow stack">
+    <div class="fpage stack">
       <div class="page-head page-head--tight">
         <div>
           <span class="eyebrow">
@@ -143,23 +214,22 @@ export const RunPage = (props: {
         <dt>started</dt>
         <dd>{new Date(run.startedAt).toLocaleString()}</dd>
       </dl>
-      <section class="card">
-        <header class="card__head">
-          <h2 class="card__title">Log</h2>
-          <span class="hint">open a step for its output</span>
-        </header>
-        {steps.length === 0 ? (
-          <p class="empty">
-            {live ? "The sandbox starts…" : "The run has no steps."}
-          </p>
-        ) : (
-          <ol class="steps">
-            {steps.map((step, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: steps are only added at the end.
-              <StepRow key={index} step={step} />
-            ))}
-          </ol>
-        )}
+      <Log live={live} steps={steps} />
+    </div>
+  );
+};
+
+export const RunPage = (props: {
+  readonly id: string;
+  readonly now: number;
+}) => {
+  const { data } = useOverview();
+  const [agent, setAgent] = useState<string | null>(null);
+  return (
+    <div class="workspace">
+      <AgentSide agents={data?.agents ?? []} selected={agent} />
+      <section class="workspace__main">
+        <Run id={props.id} now={props.now} onAgent={setAgent} />
       </section>
     </div>
   );

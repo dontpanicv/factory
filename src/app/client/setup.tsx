@@ -46,27 +46,47 @@ export const SetupPage = (props: { readonly tab: string | null }) => {
   }
   const tab = TABS.find((one) => one.id === props.tab) ?? TABS[0];
   const Panel = PANELS[tab.id];
+  /** How many definitions each part has. The accounts are not in the overview. */
+  const counts: Record<string, number | undefined> = {
+    projects: data.projects.length,
+    resources: data.resources.length,
+    secrets: data.secrets.length,
+    skills: data.skills.length,
+  };
   return (
-    <div class="fpage stack">
-      <div class="page-head page-head--tight">
-        <div>
-          <span class="eyebrow">Setup</span>
-          <h1 class="title title--small">{tab.title}</h1>
-        </div>
-        <nav aria-label="Setup" class="switch">
+    <div class="workspace">
+      <aside class="workspace__side">
+        <nav aria-label="Setup" class="side__scroll">
+          <div class="side__head">
+            <span class="label">Setup</span>
+          </div>
           {TABS.map((one) => (
             <a
               aria-current={one.id === tab.id ? "page" : undefined}
+              class="side__item"
               href={`/setup/${one.id}`}
               key={one.id}
-              title={one.hint}
             >
-              {one.title}
+              <span class="truncate">{one.title}</span>
+              <span class="spacer" />
+              {counts[one.id] === undefined ? null : (
+                <span class="side__count">{counts[one.id]}</span>
+              )}
             </a>
           ))}
         </nav>
-      </div>
-      <Panel key={tab.id} overview={data} reload={reload} />
+      </aside>
+      <section class="workspace__main">
+        <div class="fpage stack">
+          <div class="page-head page-head--tight">
+            <div>
+              <h1 class="title title--small">{tab.title}</h1>
+              <p class="page-head__lede">{tab.hint}</p>
+            </div>
+          </div>
+          <Panel key={tab.id} overview={data} reload={reload} />
+        </div>
+      </section>
     </div>
   );
 };

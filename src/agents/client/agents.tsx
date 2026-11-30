@@ -9,13 +9,16 @@ import {
   type Schedule,
   useOverview,
 } from "../../shared/client/overview.ts";
-import { navigate } from "../../shared/client/route.ts";
+import { navigate, useUrl } from "../../shared/client/route.ts";
 import { Select } from "../../shared/client/select.tsx";
+import { plain } from "../../shared/client/text.tsx";
 import { duration, shortAge } from "../../shared/client/time.ts";
 import { consumes, RUN_LABEL } from "./runs.ts";
 
 /** The agents: who they are, what they can reach, and what they did. */
 
+/** The form of an agent: the Save button in the head of the page sends it. */
+const FORM = "agent";
 const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"];
 const RUNS_SHOWN = 15;
 const COMMA = /\s*,\s*/;
@@ -27,41 +30,42 @@ export const RunChip = (props: { readonly run: AgentRun }) => (
   </span>
 );
 
-/** The runs of an agent or of a task, newest first. */
-export const RunTable = (props: {
+/** The runs of an agent, newest first. Each is a row to read at a glance: what the task was, and how the run ended. */
+const RunRows = (props: {
   readonly now: number;
   readonly runs: readonly AgentRun[];
 }) => (
-  <div class="table-wrap">
-    <table class="table">
-      <tbody>
-        {props.runs.map((run) => (
-          <tr key={run.id}>
-            <td class="nowrap">
-              <RunChip run={run} />
-            </td>
-            <td class="table__fill">
-              <a class="run-title truncate" href={`/runs/${run.id}`}>
+  <>
+    {props.runs.map((run) => {
+      const { chip, text } = RUN_LABEL[run.state];
+      const note = plain(run.note ?? "");
+      return (
+        <article class="entry" key={run.id}>
+          <div class="entry__gutter">
+            <span class={`task-run__state task-run__state--${chip}`} />
+          </div>
+          <div class="entry__body">
+            <div class="entry__head">
+              <a class="entry__title" href={`/runs/${run.id}`}>
                 {run.title}
               </a>
-            </td>
-            <td class="nowrap">
-              <a class="mono small" href={`/board/tasks/${run.taskId}`}>
-                {`#${run.taskId}`}
-              </a>
-            </td>
-            <td class="nowrap muted small">
-              {duration((run.endedAt ?? props.now) - run.startedAt)}
-            </td>
-            <td class="nowrap muted small">{`${run.steps} steps`}</td>
-            <td class="nowrap muted small">
-              {shortAge(run.startedAt, props.now)}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+              <time class="age">{shortAge(run.startedAt, props.now)}</time>
+            </div>
+            {note === "" ? null : <p class="entry__excerpt">{note}</p>}
+            <div class="entry__meta">
+              <span class={`task-run__state--${chip}`}>{text}</span>
+              <a href={`/board/tasks/${run.taskId}`}>{`#${run.taskId}`}</a>
+              <span>{`#${run.channel}`}</span>
+              <span>
+                {duration((run.endedAt ?? props.now) - run.startedAt)}
+              </span>
+              <span>{`${run.steps} steps`}</span>
+            </div>
+          </div>
+        </article>
+      );
+    })}
+  </>
 );
 
 const status = (agent: Agent) => {
@@ -81,36 +85,47 @@ const status = (agent: Agent) => {
   return { chip: "queued", text: "idle" };
 };
 
-const AgentList = (props: {
+/** The agents in the sidebar of their pages, each with what it does now. */
+export const AgentSide = (props: {
   readonly agents: readonly Agent[];
   readonly selected: string | null;
 }) => (
-  <nav aria-label="Agents" class="list">
-    {props.agents.map((agent) => {
-      const now = status(agent);
-      return (
+  <aside class="workspace__side">
+    <nav aria-label="Agents" class="side__scroll">
+      <div class="side__head">
+        <span class="label">Agents</span>
+        <span class="spacer" />
         <a
-          aria-current={agent.name === props.selected ? "page" : undefined}
-          class="list__item"
-          href={`/agents/${agent.name}`}
-          key={agent.name}
+          aria-current={props.selected === "new" ? "page" : undefined}
+          class="side__tool"
+          href="/agents/new"
+          title="New agent"
         >
-          <span class="list__name">{agent.name}</span>
-          <span class={`chip chip--${now.chip}`}>{now.text}</span>
-          <span class="list__note truncate">
-            {agent.description || "no role yet"}
-          </span>
+          +
         </a>
-      );
-    })}
-    <a
-      aria-current={props.selected === "new" ? "page" : undefined}
-      class="list__item list__item--new"
-      href="/agents/new"
-    >
-      + New agent
-    </a>
-  </nav>
+      </div>
+      {props.agents.length === 0 ? (
+        <p class="side__empty">No agent yet. Make one with +.</p>
+      ) : null}
+      {props.agents.map((agent) => {
+        const now = status(agent);
+        return (
+          <a
+            aria-current={agent.name === props.selected ? "page" : undefined}
+            class="side__item"
+            href={`/agents/${agent.name}`}
+            key={agent.name}
+            title={agent.description}
+          >
+            <span class={`side__dot side__dot--${now.chip}`} />
+            <span class="truncate">{agent.name}</span>
+            <span class="spacer" />
+            <span class="side__state">{now.text}</span>
+          </a>
+        );
+      })}
+    </nav>
+  </aside>
 );
 
 interface Row extends Schedule {
@@ -473,11 +488,130 @@ const ModelSection = (props: SectionProps) => {
   );
 };
 
+const when = (at: number) =>
+  new Date(at).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+/** What an agent is and what it did, to read: its work now, where its tasks come from, and its runs. */
+const Activity = (props: {
+  readonly agent: Agent;
+  readonly now: number;
+  readonly runs: readonly AgentRun[];
+}) => {
+  const { agent } = props;
+  return (
+    <>
+      <dl class="facts facts--read">
+        <dt>now</dt>
+        <dd>
+          {agent.live.length === 0
+            ? status(agent).text
+            : agent.live.map((run) => (
+                <a class="fact-line" href={`/runs/${run.id}`} key={run.id}>
+                  {`works on #${run.taskId}`}
+                </a>
+              ))}
+        </dd>
+        <dt>channels</dt>
+        <dd>
+          {agent.channels.length === 0 ? "none" : null}
+          {agent.channels.map((channel) => (
+            <a
+              class="fact-line"
+              href={`/board?channel=${encodeURIComponent(channel)}`}
+              key={channel}
+            >{`#${channel}`}</a>
+          ))}
+        </dd>
+        <dt>schedules</dt>
+        <dd>
+          {agent.schedules.length === 0 ? "none" : null}
+          {agent.schedules.map((schedule, index) => {
+            const next = agent.next[index] ?? null;
+            return (
+              <span
+                class="fact-line"
+                key={`${schedule.cron}|${schedule.channel}`}
+              >
+                <span class="mono">{schedule.cron}</span>
+                {` → #${schedule.channel}`}
+                <span class="muted">
+                  {next === null ? "" : ` · next ${when(next)}`}
+                </span>
+              </span>
+            );
+          })}
+        </dd>
+        <dt>model</dt>
+        <dd>{`${agent.model || "none"} · ${agent.thinking}`}</dd>
+      </dl>
+      <section class="card">
+        <header class="card__head">
+          <h2 class="card__title">Runs</h2>
+          <span class="hint">the newest first; open one for its log</span>
+        </header>
+        {props.runs.length === 0 ? (
+          <p class="empty">It did no task yet.</p>
+        ) : (
+          <RunRows now={props.now} runs={props.runs} />
+        )}
+      </section>
+    </>
+  );
+};
+
+/** The name of the agent with what it does now, and its role in one line. */
+const AgentTitle = (props: { readonly agent: Agent | null }) => {
+  const { agent } = props;
+  if (agent === null) {
+    return <h1 class="title title--small">New agent</h1>;
+  }
+  const now = status(agent);
+  return (
+    <div>
+      <h1 class="title title--small">
+        {agent.name}
+        <span class={`chip chip--${now.chip}`}>{now.text}</span>
+      </h1>
+      {agent.description === "" ? null : (
+        <p class="page-head__lede">{agent.description}</p>
+      )}
+    </div>
+  );
+};
+
+const AgentTabs = (props: {
+  readonly name: string;
+  readonly settings: boolean;
+}) => (
+  <nav aria-label="Views of the agent" class="tabs">
+    <a
+      aria-current={props.settings ? undefined : "page"}
+      class="tabs__tab"
+      href={`/agents/${props.name}`}
+    >
+      Activity
+    </a>
+    <a
+      aria-current={props.settings ? "page" : undefined}
+      class="tabs__tab"
+      href={`/agents/${props.name}?tab=settings`}
+    >
+      Settings
+    </a>
+  </nav>
+);
+
+/** The page of one agent: what it did (Activity), and its definition (Settings). A new agent has only its definition. */
 const AgentEditor = (props: {
   readonly agent: Agent | null;
   readonly now: number;
   readonly onChange: () => void;
   readonly overview: Overview;
+  /** The Settings show, not the Activity. */
+  readonly settings: boolean;
 }) => {
   const { agent, overview } = props;
   const [error, setError] = useState<string | null>(null);
@@ -517,7 +651,7 @@ const AgentEditor = (props: {
     }
     if (await write(() => post(`${FACTORY}/agents`, next))) {
       setSaved(true);
-      navigate(`/agents/${next.name}`);
+      navigate(`/agents/${next.name}?tab=settings`);
     }
   };
   const edited = () => setSaved(false);
@@ -536,78 +670,87 @@ const AgentEditor = (props: {
   const patterns = (agent?.channels ?? []).filter(
     (channel) => !overview.channels.includes(channel)
   );
+  const settings = props.settings || agent === null;
   return (
-    <form class="stack" onInput={edited} onSubmit={save}>
+    <div class="fpage stack">
       <div class="page-head page-head--sticky page-head--tight">
-        <div>
-          <span class="eyebrow">Agent</span>
-          <h1 class="title title--small">{agent?.name ?? "New agent"}</h1>
-        </div>
-        <div class="row">
-          {saved ? <span class="hint">Saved.</span> : null}
-          {agent === null ? null : (
-            <button
-              class="button button--small button--secondary"
-              onClick={remove}
-              type="button"
-            >
-              {sure ? "Really delete it?" : "Delete"}
+        <AgentTitle agent={agent} />
+        {settings ? (
+          <div class="row">
+            {saved ? <span class="hint">Saved.</span> : null}
+            {agent === null ? null : (
+              <button
+                class="button button--small button--secondary"
+                onClick={remove}
+                type="button"
+              >
+                {sure ? "Really delete it?" : "Delete"}
+              </button>
+            )}
+            <button class="button button--primary" form={FORM} type="submit">
+              Save
             </button>
-          )}
-          <button class="button button--primary" type="submit">
-            Save
-          </button>
-        </div>
+          </div>
+        ) : null}
       </div>
-      {error === null ? null : <div class="notice notice--bad">{error}</div>}
-      <RoleSection agent={agent} />
-      <Section hint="The tasks of these channels are its work" title="Channels">
-        <Checks
-          chosen={agent?.channels ?? []}
-          empty="The board has no channel yet. Make one on the board, or write a name below."
-          name="channels"
-          options={overview.channels}
-        />
-        <label class="field">
-          <span class="label">More channels, with commas</span>
-          <input
-            class="input mono"
-            defaultValue={patterns.join(", ")}
-            name="patterns"
-            placeholder="pipes/  (pipes and all channels below it)"
-          />
-        </label>
-      </Section>
-      <Section hint="Each makes a task for this agent" title="Schedules">
-        <Schedules agent={agent} channels={overview.channels} onRun={runNow} />
-      </Section>
-      <SandboxSection agent={agent} overview={overview} />
-      <Section
-        hint="Skills in a repository's .agents/skills are found without a setting"
-        title="Skills"
-      >
-        <Checks
-          chosen={agent?.skills ?? []}
-          empty="No skill yet. Write or upload one in Setup."
-          name="skills"
-          options={overview.skills.map((skill) => skill.name)}
-        />
-      </Section>
-      <ModelSection agent={agent} overview={overview} />
       {agent === null ? null : (
-        <section class="card">
-          <header class="card__head">
-            <h2 class="card__title">Runs</h2>
-            <span class="hint">the newest first; open one for its log</span>
-          </header>
-          {runs.length === 0 ? (
-            <p class="empty">It did no task yet.</p>
-          ) : (
-            <RunTable now={props.now} runs={runs} />
-          )}
-        </section>
+        <AgentTabs name={agent.name} settings={settings} />
       )}
-    </form>
+      {error === null ? null : <div class="notice notice--bad">{error}</div>}
+      {agent === null || settings ? null : (
+        <Activity agent={agent} now={props.now} runs={runs} />
+      )}
+      {/* The form stays while Activity shows: its edits are not lost. */}
+      <form
+        class="stack"
+        hidden={!settings}
+        id={FORM}
+        onInput={edited}
+        onSubmit={save}
+      >
+        <RoleSection agent={agent} />
+        <Section
+          hint="The tasks of these channels are its work"
+          title="Channels"
+        >
+          <Checks
+            chosen={agent?.channels ?? []}
+            empty="The board has no channel yet. Make one on the board, or write a name below."
+            name="channels"
+            options={overview.channels}
+          />
+          <label class="field">
+            <span class="label">More channels, with commas</span>
+            <input
+              class="input mono"
+              defaultValue={patterns.join(", ")}
+              name="patterns"
+              placeholder="pipes/  (pipes and all channels below it)"
+            />
+          </label>
+        </Section>
+        <Section hint="Each makes a task for this agent" title="Schedules">
+          <Schedules
+            agent={agent}
+            channels={overview.channels}
+            onRun={runNow}
+          />
+        </Section>
+        <SandboxSection agent={agent} overview={overview} />
+        <Section
+          hint="Skills in a repository's .agents/skills are found without a setting"
+          title="Skills"
+        >
+          <Checks
+            chosen={agent?.skills ?? []}
+            empty="No skill yet. Write or upload one in Setup."
+            name="skills"
+            options={overview.skills.map((skill) => skill.name)}
+          />
+        </Section>
+        <ModelSection agent={agent} overview={overview} />
+      </form>
+    </div>
   );
 };
 
@@ -710,21 +853,25 @@ export const AgentsPage = (props: {
   readonly now: number;
 }) => {
   const { data, error, reload } = useOverview();
+  const url = useUrl();
   if (data === null) {
     return <p class="empty">{error ?? "Loading…"}</p>;
   }
   const selected = props.name ?? data.agents[0]?.name ?? "new";
   const agent = data.agents.find((one) => one.name === selected) ?? null;
   return (
-    <div class="fpage split">
-      <AgentList agents={data.agents} selected={selected} />
-      <AgentEditor
-        agent={agent}
-        key={selected}
-        now={props.now}
-        onChange={reload}
-        overview={data}
-      />
+    <div class="workspace">
+      <AgentSide agents={data.agents} selected={selected} />
+      <section class="workspace__main">
+        <AgentEditor
+          agent={agent}
+          key={selected}
+          now={props.now}
+          onChange={reload}
+          overview={data}
+          settings={url.searchParams.get("tab") === "settings"}
+        />
+      </section>
     </div>
   );
 };

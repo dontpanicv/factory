@@ -6,7 +6,6 @@ import {
   type BoardData,
   BoardMain,
   BoardSide,
-  ChannelTasks,
   type Connection,
   loadBoard,
   type Run,
@@ -15,7 +14,7 @@ import type { Sent } from "./composer.tsx";
 import { type BoardQuery, boardHref, knownLabels } from "./model.ts";
 import { loadThread, type ThreadData, ThreadPane } from "./pane.tsx";
 
-/** The Board page: the channels, the feed or the tasks of the view, and the pane of the open thread. */
+/** The Board page: the channels, the list of the threads of the view, and the pane of the open thread. */
 
 /** Board events come in bursts (a task and its reply): one reload for each burst. */
 const RELOAD_DELAY_MS = 150;
@@ -189,25 +188,9 @@ export const BoardPage = (props: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new view closes the sidebar.
   useEffect(() => setSide(false), [listKey, query.thread]);
 
-  // One pane on the right, as in Slack: the open thread, or else the channel's tasks when the person opened them.
-  const [tasks, setTasks] = useState(false);
-  const toggleTasks = () => {
-    if (query.thread === null) {
-      setTasks((shown) => !shown);
-    } else {
-      setTasks(true);
-      navigate(boardHref(query, { thread: null }));
-    }
-  };
-  const closeTasks = () => setTasks(false);
   const pane = query.thread !== null && thread !== undefined;
-  const listing = data?.listing;
-  const channelTasks =
-    tasks && query.thread === null && listing?.kind === "threads"
-      ? listing
-      : null;
   const classes = ["board"];
-  if (pane || channelTasks !== null) {
+  if (pane) {
     classes.push("board--pane");
   }
   if (side) {
@@ -227,21 +210,9 @@ export const BoardPage = (props: {
             onError={setError}
             onMenu={toggleSide}
             onSent={sent}
-            onTasks={toggleTasks}
             query={query}
-            tasks={channelTasks !== null}
           />
         </>
-      )}
-      {channelTasks === null ? null : (
-        <ChannelTasks
-          channel={query.channel ?? ""}
-          finished={channelTasks.finished}
-          now={now}
-          onClose={closeTasks}
-          open={channelTasks.open}
-          query={query}
-        />
       )}
       {pane ? (
         <ThreadPane
