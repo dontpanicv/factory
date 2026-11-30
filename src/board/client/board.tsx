@@ -6,30 +6,21 @@ import { get, post } from "../../shared/client/api.ts";
 import { navigate } from "../../shared/client/route.ts";
 import { shortAge } from "../../shared/client/time.ts";
 import { Composer, type Sent } from "./composer.tsx";
-import { Avatar, Labels, Message, StateMark, Timeline } from "./message.tsx";
+import { Avatar, Message, StateMark, Timeline } from "./message.tsx";
 import {
-  ACTIVE_FILTERS,
   actorName,
   type BoardQuery,
   boardHref,
-  countStates,
-  FILTER_HELP,
-  FILTER_LABEL,
-  FINISHED_FILTERS,
-  inFilter,
   knownLabels,
   lastActive,
   stateNow,
-  TASK_FILTERS,
-  type TaskFilter,
   type TaskState,
   titleOf,
-  visibleLabels,
 } from "./model.ts";
 
 /**
- * The board has the layout of the Board viewer (`vb inspect`): a sidebar with the activity, the tasks
- * and the channels; the main column with the feed or the tasks and a composer; and the thread pane.
+ * The board has the layout of the Board viewer (`vb inspect`): a sidebar with the activity and the
+ * channels; the main column with the feed and a composer; and the thread pane.
  */
 
 const OPEN_LIMIT = 200;
@@ -49,7 +40,7 @@ interface Channel {
   readonly path: string;
 }
 
-/** What the main column lists: messages (activity), a channel's threads and tasks, or tasks. */
+/** What the main column lists: messages (activity), or a channel's threads and tasks. */
 export type Listing =
   | { readonly kind: "feed"; readonly messages: readonly MessageView[] }
   | {
@@ -57,8 +48,7 @@ export type Listing =
       readonly kind: "threads";
       readonly open: readonly ThreadSummaryView[];
       readonly threads: readonly ThreadSummaryView[];
-    }
-  | { readonly kind: "tasks"; readonly tasks: readonly ThreadSummaryView[] };
+    };
 
 export interface BoardData {
   readonly channels: readonly Channel[];
@@ -70,22 +60,6 @@ export interface BoardData {
 interface TasksPage {
   readonly tasks: ThreadSummaryView[];
 }
-
-const listTasks = async (query: BoardQuery): Promise<Listing> => {
-  const finished = FINISHED_FILTERS.has(query.state);
-  const page = await get<TasksPage>("/tasks", {
-    channel: query.channel ?? undefined,
-    latest: finished || undefined,
-    limit: LIST_LIMIT,
-    state: query.state,
-  });
-  return {
-    kind: "tasks",
-    tasks: finished
-      ? page.tasks.toSorted((a, b) => lastActive(b) - lastActive(a))
-      : page.tasks,
-  };
-};
 
 /** The newest messages across every channel, newest first (as Slack's activity): from the newest events of the board's feed. */
 const listRecent = async (): Promise<Listing> => {
@@ -136,14 +110,10 @@ const listThreads = async (channel: string): Promise<Listing> => {
   };
 };
 
-const listingOf = (query: BoardQuery) => {
-  if (query.view === "tasks") {
-    return listTasks(query);
-  }
-  return query.view === "channel" && query.channel !== null
+const listingOf = (query: BoardQuery) =>
+  query.view === "channel" && query.channel !== null
     ? listThreads(query.channel)
     : listRecent();
-};
 
 export const loadBoard = async (query: BoardQuery): Promise<BoardData> => {
   const [open, channels, listing] = await Promise.all([
@@ -176,7 +146,6 @@ export const fieldOf = (form: HTMLFormElement, name: string) => {
 // The sidebar
 
 const SideItem = (props: {
-  readonly alert?: boolean;
   readonly children: ComponentChildren;
   readonly count?: number | undefined;
   readonly current: boolean;
@@ -192,15 +161,7 @@ const SideItem = (props: {
     <span class="truncate">{props.children}</span>
     <span class="spacer" />
     {props.count === undefined || props.count === 0 ? null : (
-      <span
-        class={
-          props.alert === true
-            ? "side__count side__count--alert"
-            : "side__count"
-        }
-      >
-        {props.count}
-      </span>
+      <span class="side__count">{props.count}</span>
     )}
   </a>
 );
@@ -269,9 +230,6 @@ export const BoardSide = (props: {
   const [adding, setAdding] = useState(false);
   const toggle = () => setAdding((value) => !value);
   const done = () => setAdding(false);
-  const blocked = data.open.filter(
-    (root) => root.task?.state === "blocked"
-  ).length;
   return (
     <aside class="board__side">
       <nav aria-label="Board" class="side__scroll">
@@ -285,41 +243,6 @@ export const BoardSide = (props: {
           title="The newest messages of every channel"
         >
           Latest
-        </SideItem>
-        <SideItem
-          count={data.open.length}
-          current={
-            query.view === "tasks" &&
-            query.channel === null &&
-            query.state !== "blocked"
-          }
-          href={boardHref(query, {
-            channel: null,
-            state: "open",
-            thread: null,
-            view: "tasks",
-          })}
-          title="All tasks by state. The number is the open tasks."
-        >
-          Tasks
-        </SideItem>
-        <SideItem
-          alert
-          count={blocked}
-          current={
-            query.view === "tasks" &&
-            query.channel === null &&
-            query.state === "blocked"
-          }
-          href={boardHref(query, {
-            channel: null,
-            state: "blocked",
-            thread: null,
-            view: "tasks",
-          })}
-          title="Tasks that wait for an answer or a decision"
-        >
-          Needs a person
         </SideItem>
         <div class="side__head">
           <span class="label">Channels</span>
@@ -373,52 +296,11 @@ export const BoardSide = (props: {
 
 // The main column
 
-/** The open tasks of the board in a line, each a link to its list: `2 working · 3 to do · 1 needs a person`. */
-const COUNTED: readonly TaskState[] = [
-  "claimed",
-  "ready",
-  "blocked",
-  "waiting",
-];
-
-const Counts = (props: {
-  readonly now: number;
-  readonly open: readonly MessageView[];
-  readonly query: BoardQuery;
-}) => {
-  const counts = countStates(props.open, props.now);
-  return (
-    <span class="counts">
-      {COUNTED.filter((state) => (counts[state] ?? 0) > 0).map((state) => (
-        <a
-          class={
-            state === "blocked" && (counts.blocked ?? 0) > 0
-              ? "counts__item counts__item--alert"
-              : "counts__item"
-          }
-          href={boardHref(props.query, {
-            channel: null,
-            state,
-            thread: null,
-            view: "tasks",
-          })}
-          key={state}
-          title={FILTER_HELP[state]}
-        >
-          <strong>{counts[state] ?? 0}</strong>
-          {` ${FILTER_LABEL[state]}`}
-        </a>
-      ))}
-    </span>
-  );
-};
-
 export type Connection = "connecting" | "live" | "retrying";
 
 const MainHead = (props: {
   readonly connection: Connection;
   readonly data: BoardData;
-  readonly now: number;
   readonly onMenu: () => void;
   readonly onTasks: () => void;
   readonly query: BoardQuery;
@@ -431,9 +313,6 @@ const MainHead = (props: {
   if (query.view === "channel") {
     title = `#${query.channel ?? ""}`;
     meta = "threads by latest activity";
-  } else if (query.view === "tasks") {
-    title = query.channel === null ? "Tasks" : `#${query.channel}`;
-    meta = FILTER_HELP[query.state];
   }
   const oneChannel = query.channel !== null && !query.channel.endsWith("/");
   return (
@@ -463,7 +342,6 @@ const MainHead = (props: {
           {`Tasks${data.listing.open.length === 0 ? "" : ` · ${data.listing.open.length}`}`}
         </button>
       ) : null}
-      <Counts now={props.now} open={data.open} query={query} />
       <span
         class={`live live--${props.connection}`}
         title="Board events come in as they happen"
@@ -631,44 +509,6 @@ const ChannelFeed = (props: {
   );
 };
 
-const StateTabs = (props: {
-  readonly now: number;
-  readonly open: readonly MessageView[];
-  readonly query: BoardQuery;
-}) => {
-  const { query } = props;
-  const counts: Partial<Record<TaskFilter, number>> = countStates(
-    props.open.filter((root) => inFilter(root.channel, query.channel)),
-    props.now
-  );
-  counts.open = Object.values(counts).reduce((sum, n) => sum + n, 0);
-  const tab = (filter: TaskFilter) => (
-    <a
-      aria-current={query.state === filter ? "page" : undefined}
-      class={
-        filter === "blocked" && (counts.blocked ?? 0) > 0
-          ? "tabs__item tabs__item--alert"
-          : "tabs__item"
-      }
-      href={boardHref(query, { state: filter, thread: null })}
-      key={filter}
-      title={FILTER_HELP[filter]}
-    >
-      {FILTER_LABEL[filter]}
-      {counts[filter] === undefined || counts[filter] === 0 ? null : (
-        <span class="tabs__count">{counts[filter]}</span>
-      )}
-    </a>
-  );
-  return (
-    <nav aria-label="Task states" class="tabs">
-      {TASK_FILTERS.filter((filter) => ACTIVE_FILTERS.has(filter)).map(tab)}
-      <span aria-hidden="true" class="tabs__sep" />
-      {TASK_FILTERS.filter((filter) => !ACTIVE_FILTERS.has(filter)).map(tab)}
-    </nav>
-  );
-};
-
 /** The one thing about a task that matters now: who holds it, what it waits for, how it ended. */
 const taskNow = (root: MessageView, now: number) => {
   const { task } = root;
@@ -691,68 +531,6 @@ const taskNow = (root: MessageView, now: number) => {
       return task.for === null ? "" : `for ${actorName(task.for)}`;
   }
 };
-
-const TaskRow = (props: {
-  readonly now: number;
-  readonly query: BoardQuery;
-  readonly summary: ThreadSummaryView;
-}) => {
-  const { now, query } = props;
-  const root = props.summary.message;
-  const state = root.task === undefined ? null : stateNow(root.task, now);
-  // In the list of one channel, each row would say the same channel.
-  const oneChannel = query.channel !== null && !query.channel.endsWith("/");
-  return (
-    <a
-      aria-current={query.thread === root.id ? "true" : undefined}
-      class={oneChannel ? "task-row task-row--channel" : "task-row"}
-      href={boardHref(query, { thread: root.id })}
-    >
-      <span class="task-row__state">
-        {state === null ? null : <StateMark state={state} />}
-      </span>
-      <span class="task-row__title">
-        <span class="muted mono">{`#${root.id}`}</span>
-        <span class="truncate">{titleOf(root.text)}</span>
-        {visibleLabels(root.labels).length > 0 ? (
-          <Labels labels={root.labels} />
-        ) : null}
-      </span>
-      <span class="task-row__now truncate">{taskNow(root, now)}</span>
-      {oneChannel ? null : (
-        <span class="task-row__where truncate">{`#${root.channel}`}</span>
-      )}
-      <span class="task-row__age">
-        {shortAge(lastActive(props.summary), now)}
-      </span>
-    </a>
-  );
-};
-
-const TaskGrid = (props: {
-  readonly now: number;
-  readonly open: readonly MessageView[];
-  readonly query: BoardQuery;
-  readonly tasks: readonly ThreadSummaryView[];
-}) => (
-  <>
-    <StateTabs now={props.now} open={props.open} query={props.query} />
-    <div class="grid-wrap">
-      {props.tasks.length === 0 ? (
-        <p class="empty">No tasks in this list.</p>
-      ) : (
-        props.tasks.map((summary) => (
-          <TaskRow
-            key={summary.message.id}
-            now={props.now}
-            query={props.query}
-            summary={summary}
-          />
-        ))
-      )}
-    </div>
-  </>
-);
 
 /** A task in the column of its channel: its state, its title, and what matters about it now. */
 const TaskItem = (props: {
@@ -873,16 +651,7 @@ export const BoardMain = (props: {
   const { data, now, query } = props;
   const { listing } = data;
   let body: ComponentChildren;
-  if (listing.kind === "tasks") {
-    body = (
-      <TaskGrid
-        now={now}
-        open={data.open}
-        query={query}
-        tasks={listing.tasks}
-      />
-    );
-  } else if (listing.kind === "threads") {
+  if (listing.kind === "threads") {
     body = (
       <>
         <ChannelFeed now={now} query={query} threads={listing.threads} />
@@ -902,7 +671,6 @@ export const BoardMain = (props: {
       <MainHead
         connection={props.connection}
         data={data}
-        now={now}
         onMenu={props.onMenu}
         onTasks={props.onTasks}
         query={query}

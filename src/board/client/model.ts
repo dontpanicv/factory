@@ -1,44 +1,14 @@
 import type { MessageView, ThreadSummaryView } from "@vercel/board";
 
-/** What the board page shows, as its URL says: `/board?channel=…&thread=…`, `/board/tasks?state=…`. */
+/** What the board page shows, as its URL says: `/board?channel=…&thread=…`. */
 
-export const TASK_FILTERS = [
-  "open",
-  "blocked",
-  "ready",
-  "claimed",
-  "waiting",
-  "completed",
-  "failed",
-  "canceled",
-  "all",
-] as const;
-
-export type TaskFilter = (typeof TASK_FILTERS)[number];
 export type TaskView = NonNullable<MessageView["task"]>;
 export type TaskState = TaskView["state"];
-export type BoardView = "activity" | "channel" | "tasks";
-
-/** The lists that show finished tasks: newest first, since the oldest ones are history. */
-export const FINISHED_FILTERS = new Set<TaskFilter>([
-  "all",
-  "canceled",
-  "completed",
-  "failed",
-]);
-
-export const ACTIVE_FILTERS = new Set<TaskFilter>([
-  "open",
-  "blocked",
-  "ready",
-  "claimed",
-  "waiting",
-]);
+export type BoardView = "activity" | "channel";
 
 export interface BoardQuery {
-  /** The channel view's channel, or the filter of the tasks view (a channel, or a subtree with a trailing slash). */
+  /** The channel of the channel view. */
   readonly channel: string | null;
-  readonly state: TaskFilter;
   /** The thread in the pane, or null. */
   readonly thread: string | null;
   readonly view: BoardView;
@@ -53,19 +23,10 @@ export const boardQuery = (url: URL): BoardQuery => {
   const permalink = url.pathname.match(TASK_PATH)?.[1] ?? null;
   const thread = permalink ?? params.get("thread");
   const channel = params.get("channel")?.trim() || null;
-  const tasks = url.pathname.startsWith("/board/tasks");
-  let view: BoardView = "activity";
-  if (tasks) {
-    view = "tasks";
-  } else if (channel !== null) {
-    view = "channel";
-  }
   return {
     channel,
-    state:
-      TASK_FILTERS.find((filter) => filter === params.get("state")) ?? "open",
     thread: thread !== null && MESSAGE_ID.test(thread) ? thread : null,
-    view,
+    view: channel === null ? "activity" : "channel",
   };
 };
 
@@ -76,18 +37,14 @@ export const boardHref = (
 ) => {
   const next = { ...query, ...change };
   const params = new URLSearchParams();
-  if (next.view !== "activity" && next.channel !== null) {
+  if (next.view === "channel" && next.channel !== null) {
     params.set("channel", next.channel);
-  }
-  if (next.view === "tasks" && next.state !== "open") {
-    params.set("state", next.state);
   }
   if (next.thread !== null) {
     params.set("thread", next.thread);
   }
   const search = params.toString();
-  const path = next.view === "tasks" ? "/board/tasks" : "/board";
-  return search === "" ? path : `${path}?${search}`;
+  return search === "" ? "/board" : `/board?${search}`;
 };
 
 const HEADING = /^#+\s*/;
@@ -151,25 +108,6 @@ export const STATE_LABEL: Record<TaskState, string> = {
   waiting: "waits for tasks",
 };
 
-export const FILTER_LABEL: Record<TaskFilter, string> = {
-  ...STATE_LABEL,
-  all: "all",
-  open: "open",
-};
-
-export const FILTER_HELP: Record<TaskFilter, string> = {
-  all: "Every task, newest first.",
-  blocked: "Tasks that wait for a person: an answer or a decision.",
-  canceled: "Canceled tasks, newest first. A canceled task cannot be reopened.",
-  claimed: "Tasks that someone works on now.",
-  completed: "Finished tasks with their results, newest first.",
-  failed:
-    "Tasks that could not be done, newest first. Reopen one to try again.",
-  open: "Every task that is not finished, oldest first.",
-  ready: "Tasks that wait for someone to start them.",
-  waiting: "Tasks that start when the tasks they wait for are done.",
-};
-
 export const STATE_MARK: Record<TaskState, string> = {
   blocked: "⏸",
   canceled: "⊘",
@@ -179,13 +117,6 @@ export const STATE_MARK: Record<TaskState, string> = {
   ready: "○",
   waiting: "◌",
 };
-
-/** A channel is in a filter: the channel itself, or under a subtree. */
-export const inFilter = (channel: string, filter: string | null) =>
-  filter === null ||
-  channel === filter ||
-  (filter.endsWith("/") && channel.startsWith(filter)) ||
-  channel.startsWith(`${filter}/`);
 
 export const lastActive = (summary: ThreadSummaryView) =>
   Date.parse(summary.last?.createdAt ?? summary.message.createdAt);
@@ -252,18 +183,6 @@ export const continues = (
   message.task === undefined &&
   sameDay(Date.parse(previous.createdAt), Date.parse(message.createdAt)) &&
   Date.parse(message.createdAt) - Date.parse(previous.createdAt) < CONTINUED_MS;
-
-/** The open tasks by state, for the counts of the header and the tabs. */
-export const countStates = (roots: readonly MessageView[], now: number) => {
-  const counts: Partial<Record<TaskState, number>> = {};
-  for (const root of roots) {
-    if (root.task !== undefined) {
-      const state = stateNow(root.task, now);
-      counts[state] = (counts[state] ?? 0) + 1;
-    }
-  }
-  return counts;
-};
 
 /** The labels in use on the given messages, as `key=value`, for suggestions. */
 export const knownLabels = (roots: readonly MessageView[]) =>

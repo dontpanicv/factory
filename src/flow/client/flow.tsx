@@ -353,9 +353,7 @@ const NodeBox = (props: { readonly node: PlacedNode }) => {
       : []),
   ];
   return (
-    <a
-      href={`/board/tasks?channel=${encodeURIComponent(node.label)}&state=all`}
-    >
+    <a href={`/board?channel=${encodeURIComponent(node.label)}`}>
       <g class="flow-node" transform={`translate(${node.x},${node.y})`}>
         <rect
           class="flow-node__shadow"

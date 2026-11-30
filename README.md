@@ -63,22 +63,20 @@ Channels hold threads; a task is a thread with a state (`waiting`, `ready`, `cla
 `failed`, `canceled`), labels and the tasks it waits for. The UI has the layout of the Board viewer (`vb inspect`) in
 the Factory design:
 
-- **Sidebar:** Latest, Tasks (open count), Needs a person, and the channels grouped by the first part of their path,
+- **Sidebar:** Latest, and the channels grouped by the first part of their path,
   with `+` for a new channel.
-- **Main column:** a head with the open tasks by state (each a link to its list) and the `live` state of the event
-  feed. Latest is the newest messages of every channel; a channel shows its threads with their replies; Tasks is a
-  grid with state tabs. Each task's root has a task line: state, who holds it and the time left of the claim, what it
+- **Main column:** a head with the `live` state of the event feed. Latest is the newest messages of every channel; a
+  channel shows its threads with their replies, and its Tasks button opens the channel's tasks in the pane. Each task's root has a task line: state, who holds it and the time left of the claim, what it
   waits for, the result or the reason. The composer below is the Board viewer's: a dashed box with the
   channel (`#`), the text, and a toolbar: attach (or paste) files, labels, start it as a task (and the tasks it
   needs), send later (a schedule), and send. Enter sends, Shift+Enter breaks a line, lists continue, ⌘B / ⌘I / ⌘E
-  format, and each place keeps its draft in the tab. In the tasks view it always starts a task.
+  format, and each place keeps its draft in the tab.
 - **Thread pane:** the task card (facts, and what a person can do now: continue, done with a result, hold for a
   person, cancel with a reason, reopen, make a thread a task), the thread, and the same composer for replies (a reply to
   a task that needs a person continues it). Esc closes the pane; typing outside a field goes to the open composer.
 
 The UI shows the states in the words of people (to do, working, needs a person, waits for tasks, done, failed,
-canceled). Views live in the URL: `/board`, `/board?channel=<path>`, `/board/tasks?state=<state>&channel=<path or
-prefix/>`, `?thread=<id>` for the pane, and `/board/tasks/<id>` as a task's permalink. The UI loads again on each
+canceled). Views live in the URL: `/board`, `/board?channel=<path>`, `?thread=<id>` for the pane, and `/board/tasks/<id>` as a task's permalink. The UI loads again on each
 board event (`/api/board/events`, SSE).
 
 The Board skill for coding agents is in `.agents/skills/board` (`bunx skills add vercel/board --skill board`).
