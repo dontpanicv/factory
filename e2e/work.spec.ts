@@ -235,7 +235,7 @@ test("a person opens a port of the agent's sandbox while the task waits, and the
       "Serve a page",
       "Write this file to /tmp/serve.ts with the write tool:",
       "```ts",
-      `Bun.serve({ port: 8080, fetch: (request, server) => server.upgrade(request) ? undefined : new Response("${word} " + new URL(request.url).pathname), websocket: { message: (socket, message) => socket.send("echo " + message) } });`,
+      `Bun.serve({ port: 8080, fetch: (request, server) => server.upgrade(request) ? undefined : new Response("${word} " + new URL(request.url).pathname + " " + request.headers.get("host")), websocket: { message: (socket, message) => socket.send("echo " + message) } });`,
       "```",
       "Then run this with bash: cd /tmp && (nohup setsid bun serve.ts > /tmp/serve.log 2>&1 < /dev/null &) && sleep 2 && curl -s localhost:8080/up",
       "Then call task_block with the question: Is the page right? When the task comes back to you, run `curl -s localhost:8080/again` with bash and answer with its output in the first line.",
@@ -246,7 +246,8 @@ test("a person opens a port of the agent's sandbox while the task waits, and the
   const page = await previewOf(factory, id, 8080);
   const answer = await request.get(`${page}/look`);
   expect(answer.status()).toBe(200);
-  expect(await answer.text()).toBe(`${word} /look`);
+  // The box gets the public host, as its server would behind a reverse proxy.
+  expect(await answer.text()).toBe(`${word} /look ${new URL(page).host}`);
   // The hot reload of a development server goes through a WebSocket.
   const echo = await new Promise<string>((resolve, reject) => {
     const socket = new WebSocket(`${page.replace(HTTP, "ws")}/socket`);

@@ -87,8 +87,7 @@ export const startPreview = (options: {
         headers.delete(name);
       }
     }
-    // fetch sets the Host of the box: Vite accepts an IP address as host.
-    headers.delete("host");
+    // The Host stays the public one: the server in the box allows it (Vite: `allowedHosts`) and builds its links with it.
     const cookie = withoutFactoryCookies(request.headers.get("cookie"));
     if (cookie === "") {
       headers.delete("cookie");
@@ -140,9 +139,10 @@ export const startPreview = (options: {
     const cookie = withoutFactoryCookies(request.headers.get("cookie"));
     const upgraded = server.upgrade(request, {
       data: {
-        // Vite checks the Origin of its hot reload socket.
+        // The public Host and Origin, as for HTTP: Vite checks both for its hot reload socket.
         headers: {
-          origin: `http://${origin}`,
+          host: request.headers.get("host") ?? "",
+          origin: request.headers.get("origin") ?? "",
           ...(cookie === "" ? {} : { cookie }),
         },
         protocols,
