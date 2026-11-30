@@ -3,6 +3,7 @@ import {
   Checks,
   Editor,
   NAME_HINT,
+  NAME_PATTERN,
   NewButton,
   Text,
   usedBy,
@@ -36,12 +37,20 @@ export const Resources = (props: {
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget as HTMLFormElement);
+    const image = String(form.get("image") ?? "").trim();
+    const container = String(form.get("container") ?? "").trim();
+    if (image === "" && container === "") {
+      editor.fail(
+        "Give an image, or the name of a container that runs already."
+      );
+      return;
+    }
     editor.save({
       command: String(form.get("command") ?? ""),
-      container: String(form.get("container") ?? "").trim(),
+      container,
       description: String(form.get("description") ?? ""),
       env: String(form.get("env") ?? ""),
-      image: String(form.get("image") ?? "").trim(),
+      image,
       name: String(form.get("name")),
       secrets: values(form, "secrets"),
     } as unknown as Resource);
@@ -120,6 +129,7 @@ export const Resources = (props: {
         label="Name"
         mono
         name="name"
+        pattern={NAME_PATTERN}
         placeholder="postgres"
         readOnly={resource !== undefined}
         required

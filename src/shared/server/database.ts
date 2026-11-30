@@ -56,8 +56,14 @@ export interface Definitions<T> {
 export const definitions = <T extends { readonly name: string }>(
   db: Database,
   kind: string,
-  /** Checks a definition and gives a setting that is not there its default. */
-  decode: (input: unknown) => T
+  /** Checks the form of a definition and gives a setting that is not there its default. */
+  decode: (input: unknown) => T,
+  /**
+   * Checks a new definition before it is kept: the settings that it needs to work. Throws an Error that says
+   * what is wrong. Only a save checks it, so a definition that an older Factory kept still lists, and a
+   * person can correct it.
+   */
+  check: (value: T) => void = () => undefined
 ): Definitions<T> => ({
   get: (name) => {
     const row = db
@@ -77,6 +83,7 @@ export const definitions = <T extends { readonly name: string }>(
       .map((row) => decode(JSON.parse(row.config))),
   put: (input) => {
     const value = decode(input);
+    check(value);
     db.query(
       `INSERT INTO definitions (kind, name, config, updated_at) VALUES (?, ?, ?, ?)
        ON CONFLICT (kind, name) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`

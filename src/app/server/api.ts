@@ -1,6 +1,11 @@
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { Board } from "@vercel/board";
-import { agentsRoute, runsRoute } from "../../agents/server/api.ts";
+import type { ModelAccounts } from "../../agents/server/accounts.ts";
+import {
+  accountsRoute,
+  agentsRoute,
+  runsRoute,
+} from "../../agents/server/api.ts";
 import type { Runner } from "../../agents/server/runner.ts";
 import type { Stores } from "../../agents/server/stores.ts";
 import { flowRoute } from "../../flow/server/api.ts";
@@ -28,6 +33,7 @@ export const FACTORY_PATH = "/api/factory";
 
 /** The slices of Factory at work in this process. */
 export interface FactoryParts extends Stores {
+  readonly accounts: ModelAccounts;
   readonly board: Board;
   readonly models: Models;
   readonly provider: SandboxProvider;
@@ -67,6 +73,7 @@ const overview =
 /** The route of each first part of the address after `/api/factory`. */
 export const routesOf = (parts: FactoryParts): Record<string, Route> => ({
   "": overview(parts),
+  accounts: accountsRoute(parts.accounts),
   agents: agentsRoute(parts),
   flow: flowRoute(parts),
   projects: projectsRoute(parts.projects),

@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { Context, Effect, Layer } from "effect";
 import { SqlClient } from "effect/sql";
+import { accountsOf } from "../../agents/server/accounts.ts";
 import { agentsOf } from "../../agents/server/agents.ts";
 import { makeModels } from "../../agents/server/models.ts";
 import { startRunner } from "../../agents/server/runner.ts";
@@ -10,6 +11,7 @@ import { projectsOf } from "../../projects/server/projects.ts";
 import { resourcesOf } from "../../sandbox/server/resources.ts";
 import { docker } from "../../sandbox/server/sandbox.ts";
 import {
+  sealerOf,
   sealPassphrase,
   secretKey,
   secretsOf,
@@ -37,8 +39,14 @@ export const FactoryLive = Layer.effect(
     // The migrations made the tables of the slices.
     yield* SqlClient.SqlClient;
     const db = openDatabase(databaseFile(settings));
-    const secrets = secretsOf(db, secretKey(sealPassphrase(settings.dataDir)));
+    const sealer = sealerOf(secretKey(sealPassphrase(settings.dataDir)));
+    const secrets = secretsOf(db, sealer);
     secrets.sealAll();
+    const log = (message: string) => runFork(Effect.logInfo(message));
+    const accounts = yield* Effect.acquireRelease(
+      Effect.sync(() => accountsOf(db, sealer, log)),
+      (opened) => Effect.sync(opened.close)
+    );
     const stores = {
       agents: agentsOf(db),
       projects: projectsOf(db),
@@ -47,14 +55,14 @@ export const FactoryLive = Layer.effect(
       secrets,
       skills: skillsOf(db),
     };
-    const models = makeModels({ secret: secrets.value });
+    const models = makeModels({ accounts, secret: secrets.value });
     const provider = docker();
     const runner = yield* Effect.acquireRelease(
       Effect.promise(() =>
         startRunner({
           board: board.team,
           file: join(settings.dataDir, "agents.sqlite"),
-          log: (message) => runFork(Effect.logInfo(message)),
+          log,
           models,
           provider,
           stores,
@@ -62,6 +70,6 @@ export const FactoryLive = Layer.effect(
       ),
       (started) => Effect.promise(() => started.close())
     );
-    return { ...stores, board: board.team, models, provider, runner };
+    return { ...stores, accounts, board: board.team, models, provider, runner };
   })
 );

@@ -31,8 +31,6 @@ export const RunChip = (props: { readonly run: AgentRun }) => (
 export const RunTable = (props: {
   readonly now: number;
   readonly runs: readonly AgentRun[];
-  /** Show the agent: the runs are of one task, not of one agent. */
-  readonly withAgent?: boolean;
 }) => (
   <div class="table-wrap">
     <table class="table">
@@ -44,18 +42,14 @@ export const RunTable = (props: {
             </td>
             <td class="table__fill">
               <a class="run-title truncate" href={`/runs/${run.id}`}>
-                {props.withAgent === true
-                  ? `${run.agent} · open the log`
-                  : run.title}
+                {run.title}
               </a>
             </td>
-            {props.withAgent === true ? null : (
-              <td class="nowrap">
-                <a class="mono small" href={`/board/tasks/${run.taskId}`}>
-                  {`#${run.taskId}`}
-                </a>
-              </td>
-            )}
+            <td class="nowrap">
+              <a class="mono small" href={`/board/tasks/${run.taskId}`}>
+                {`#${run.taskId}`}
+              </a>
+            </td>
             <td class="nowrap muted small">
               {duration((run.endedAt ?? props.now) - run.startedAt)}
             </td>
@@ -516,6 +510,11 @@ const AgentEditor = (props: {
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
     const next = agentOf(new FormData(event.currentTarget as HTMLFormElement));
+    // The model is Factory's own dropdown, so the browser cannot check it.
+    if (next.model === "") {
+      setError("Choose a model. Without one the agent cannot do a task.");
+      return;
+    }
     if (await write(() => post(`${FACTORY}/agents`, next))) {
       setSaved(true);
       navigate(`/agents/${next.name}`);

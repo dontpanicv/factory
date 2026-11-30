@@ -16,5 +16,20 @@ export const Project = Schema.Struct({
 });
 export type Project = typeof Project.Type;
 
+/** The settings that a checkout needs. Throws an Error that says what is wrong. */
+const check = (project: Project) => {
+  if (project.url.trim() === "") {
+    throw new Error("A project needs the URL of its Git repository.");
+  }
+  if (project.branch.trim() === "") {
+    throw new Error("A project needs a branch: main.");
+  }
+};
+
 export const projectsOf = (db: Database) =>
-  definitions<Project>(db, "projects", Schema.decodeUnknownSync(Project));
+  definitions<Project>(
+    db,
+    "projects",
+    Schema.decodeUnknownSync(Project),
+    check
+  );

@@ -73,11 +73,18 @@ export const nextRun = (
   }
 };
 
-const decode = Schema.decodeUnknownSync(Agent);
+/** The thinking levels of Pi. */
+const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"];
+const MODEL = /^[^/\s]+\/\S+$/;
 
-/** An agent with schedules that have correct times. Throws an Error that says what is wrong. */
-const check = (input: unknown) => {
-  const agent = decode(input);
+/** The settings that an agent needs to work. Throws an Error that says what is wrong. */
+const check = (agent: Agent) => {
+  if (!MODEL.test(agent.model)) {
+    throw new Error("An agent needs a model, as provider/model.");
+  }
+  if (!THINKING.includes(agent.thinking)) {
+    throw new Error(`The thinking is one of: ${THINKING.join(", ")}.`);
+  }
   for (const count of [agent.maxTurns, agent.parallel]) {
     if (!(Number.isInteger(count) && count >= 1)) {
       throw new Error(
@@ -86,14 +93,16 @@ const check = (input: unknown) => {
     }
   }
   for (const schedule of agent.schedules) {
+    if (schedule.channel.trim() === "" || schedule.text.trim() === "") {
+      throw new Error("A schedule needs a channel and the text of its task.");
+    }
     if (nextRun(schedule, new Date()) === null) {
       throw new Error(
         `"${schedule.cron}" in ${schedule.zone} is not a schedule. Use five fields: minute hour day month weekday.`
       );
     }
   }
-  return agent;
 };
 
 export const agentsOf = (db: Database) =>
-  definitions<Agent>(db, "agents", check);
+  definitions<Agent>(db, "agents", Schema.decodeUnknownSync(Agent), check);

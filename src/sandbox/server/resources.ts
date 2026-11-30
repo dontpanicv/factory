@@ -25,8 +25,21 @@ export const Resource = Schema.Struct({
 });
 export type Resource = typeof Resource.Type;
 
+const check = (resource: Resource) => {
+  if (resource.image.trim() === "" && resource.container.trim() === "") {
+    throw new Error(
+      "A shared resource needs an image, or the name of a container that runs."
+    );
+  }
+};
+
 export const resourcesOf = (db: Database) =>
-  definitions<Resource>(db, "resources", Schema.decodeUnknownSync(Resource));
+  definitions<Resource>(
+    db,
+    "resources",
+    Schema.decodeUnknownSync(Resource),
+    check
+  );
 
 /** `KEY=value` lines as a record. Lines without `=` are ignored. */
 export const parseEnv = (lines: string) => {

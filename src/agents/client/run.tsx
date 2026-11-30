@@ -3,9 +3,9 @@ import { get, post } from "../../shared/client/api.ts";
 import { ChevronDown } from "../../shared/client/icons.tsx";
 import { type AgentRun, FACTORY } from "../../shared/client/overview.ts";
 import { Inline, Rich } from "../../shared/client/text.tsx";
-import { duration } from "../../shared/client/time.ts";
-import { RunChip, RunTable } from "./agents.tsx";
-import { LIVE_STATES } from "./runs.ts";
+import { duration, shortAge } from "../../shared/client/time.ts";
+import { RunChip } from "./agents.tsx";
+import { LIVE_STATES, RUN_LABEL } from "./runs.ts";
 
 /** What an agent did on a task: the run's result, then each step in one line. */
 
@@ -179,8 +179,26 @@ export const TaskRuns = (props: {
       .catch(() => undefined);
   }, [props.taskId, props.stamp]);
   return runs.length === 0 ? null : (
-    <div class="task-runs">
-      <RunTable now={props.now} runs={runs} withAgent />
-    </div>
+    <ul class="task-runs">
+      {runs.map((run) => (
+        <li key={run.id}>
+          <a
+            class="task-run"
+            href={`/runs/${run.id}`}
+            title="Open the log of this run"
+          >
+            <span
+              class={`task-run__state task-run__state--${RUN_LABEL[run.state].chip}`}
+            >
+              {RUN_LABEL[run.state].text}
+            </span>
+            <span class="truncate">{run.agent}</span>
+            <span class="task-run__meta">
+              {`${duration((run.endedAt ?? props.now) - run.startedAt)} · ${run.steps} steps · ${shortAge(run.startedAt, props.now)}`}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 };

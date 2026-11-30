@@ -87,6 +87,8 @@ export const Lease = (props: { readonly until: string }) => {
 
 /** A task in a line, under its root: state, who holds it and for how long, who it is for, what it waits for, how it ended. */
 export const TaskLine = (props: {
+  /** The task's thread: the whole line opens it. Null: it is the open thread. */
+  readonly href: string | null;
   readonly now: number;
   readonly query: BoardQuery;
   readonly task: TaskView;
@@ -106,7 +108,13 @@ export const TaskLine = (props: {
   }
   return (
     <div class="task-line">
-      <StateMark state={state} />
+      {props.href === null ? (
+        <StateMark state={state} />
+      ) : (
+        <a class="task-line__open" href={props.href} title="Open the task">
+          <StateMark state={state} />
+        </a>
+      )}
       {state === "claimed" && task.claim !== null ? (
         <>
           <span>{`by ${actorName(task.claim.actor)}`}</span>
@@ -298,7 +306,12 @@ export const Message = (props: {
         {message.task === undefined ||
         message.deleted ||
         props.taskLine === false ? null : (
-          <TaskLine now={now} query={props.query} task={message.task} />
+          <TaskLine
+            href={props.href}
+            now={now}
+            query={props.query}
+            task={message.task}
+          />
         )}
         <Labels labels={message.labels} query={props.query} />
         {props.replies === undefined ||

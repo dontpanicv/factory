@@ -98,6 +98,8 @@ interface TextProps {
   readonly label: string;
   readonly mono?: boolean;
   readonly name: string;
+  /** The form of the value, for the browser's check. */
+  readonly pattern?: string;
   readonly placeholder?: string;
   readonly readOnly?: boolean;
   readonly required?: boolean;
@@ -116,6 +118,7 @@ const Control = (props: TextProps) => {
         defaultValue={props.value}
         name={props.name}
         placeholder={props.placeholder}
+        required={props.required}
       />
     );
   }
@@ -134,9 +137,11 @@ const Control = (props: TextProps) => {
       class={props.mono === true ? "input mono" : "input"}
       defaultValue={props.value}
       name={props.name}
+      pattern={props.pattern}
       placeholder={props.placeholder}
       readOnly={props.readOnly}
       required={props.required}
+      title={props.pattern === undefined ? undefined : props.hint}
       type="text"
     />
   );
@@ -152,6 +157,8 @@ export const Text = (props: TextProps) => (
 );
 
 export const NAME_HINT = "small letters, digits and -";
+/** The form of a definition's name, as the server checks it. */
+export const NAME_PATTERN = "[a-z0-9][a-z0-9\\-]{0,39}";
 
 /** The state and the handlers that each tab needs: the open row, the error, save and delete. */
 export const useEditor = (kind: string, reload: () => void) => {
@@ -184,7 +191,9 @@ export const useEditor = (kind: string, reload: () => void) => {
       setOpen(kind === "secrets" ? null : body.name);
     }
   };
-  return { error, open, pick, remove, save, write };
+  /** Show what is wrong in the form, before anything goes to the server. */
+  const fail = (message: string) => setError(message);
+  return { error, fail, open, pick, remove, save, write };
 };
 
 export const RowActions = (props: {

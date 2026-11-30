@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import {
   Editor,
   NAME_HINT,
+  NAME_PATTERN,
   NewButton,
   RowActions,
   Text,
@@ -98,6 +99,7 @@ export const Skills = (props: {
         label="Name"
         mono
         name="name"
+        pattern={NAME_PATTERN}
         placeholder="triage-errors"
         required
         value={skill?.name ?? ""}
@@ -107,6 +109,7 @@ export const Skills = (props: {
         label="Description"
         name="description"
         placeholder="How to triage a new error from the logs. Use it for each alert."
+        required
         value={skill?.description ?? ""}
       />
       <Text
@@ -114,6 +117,7 @@ export const Skills = (props: {
         label="Instructions"
         name="body"
         placeholder={"1. Find the first time of the error.\n2. …"}
+        required
         value={skill?.body ?? ""}
       />
     </Editor>

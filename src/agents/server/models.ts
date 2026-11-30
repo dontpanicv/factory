@@ -7,13 +7,14 @@ import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import type { MutableModels } from "@earendil-works/pi-ai/models";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import lockfile from "proper-lockfile";
+import { type ModelAccounts, tokenClaims } from "./accounts.ts";
 
 /**
  * The models that agents can use: all providers that Pi knows. A provider gets its key from a
  * Factory secret with the name of the provider's environment variable (`ANTHROPIC_API_KEY`), then
- * from Factory's own environment. A provider with a login (a subscription) uses a login of this
- * computer: for ChatGPT, the login of the Codex CLI (`codex login`), and for the others Pi's
- * (`pi`, then `/login`).
+ * from Factory's own environment. ChatGPT uses the active account of Factory (`accounts.ts`), or
+ * without one the login of the Codex CLI of this computer (`codex login`). The other providers with
+ * a login (a subscription) use Pi's login of this computer (`pi`, then `/login`).
  */
 
 export const PI_AUTH_FILE = join(homedir(), ".pi/agent/auth.json");
@@ -86,16 +87,8 @@ interface CodexAuth {
 }
 
 /** When a token ends, from its own claims. */
-const expiry = (token: string) => {
-  try {
-    const claims = JSON.parse(
-      Buffer.from(token.split(".")[1] ?? "", "base64url").toString()
-    ) as { exp?: number };
-    return (claims.exp ?? 0) * SECOND_MS;
-  } catch {
-    return 0;
-  }
-};
+const expiry = (token: string) =>
+  Number(tokenClaims(token).exp ?? 0) * SECOND_MS;
 
 const fromCodex = (auth: CodexAuth): Credential | undefined =>
   auth.tokens === undefined
@@ -109,15 +102,21 @@ const fromCodex = (auth: CodexAuth): Credential | undefined =>
       };
 
 /**
- * Pi's logins, with the ChatGPT login of the Codex CLI in front of Pi's own. A token that Factory
- * renews goes back to the Codex CLI's file, so the Codex CLI stays logged in.
+ * Pi's logins, with the ChatGPT login of Factory's active account, or else of the Codex CLI, in
+ * front of Pi's own. A token that Factory renews goes back to where it came from, so the Codex CLI
+ * stays logged in.
  */
-export const logins = (piFile: string, codexFile: string): CredentialStore => {
+export const logins = (
+  piFile: string,
+  codexFile: string,
+  accounts: ModelAccounts
+): CredentialStore => {
   const pi = piLogins(piFile);
   const codex = async () =>
-    existsSync(codexFile)
+    accounts.active() ??
+    (existsSync(codexFile)
       ? fromCodex(JSON.parse(await readFile(codexFile, "utf8")))
-      : undefined;
+      : undefined);
   return {
     delete: pi.delete,
     list: async () => [
@@ -129,6 +128,9 @@ export const logins = (piFile: string, codexFile: string): CredentialStore => {
     modify: async (providerId, change) => {
       if (providerId !== CODEX_PROVIDER || (await codex()) === undefined) {
         return pi.modify(providerId, change);
+      }
+      if (accounts.active() !== undefined) {
+        return accounts.modifyActive(change);
       }
       let result: Credential | undefined;
       await update<CodexAuth>(codexFile, async (auth) => {
@@ -155,6 +157,7 @@ export const logins = (piFile: string, codexFile: string): CredentialStore => {
 };
 
 export const makeModels = (options: {
+  readonly accounts: ModelAccounts;
   readonly codexAuthFile?: string;
   readonly piAuthFile?: string;
   readonly secret: (name: string) => string | undefined;
@@ -168,7 +171,8 @@ export const makeModels = (options: {
     },
     credentials: logins(
       options.piAuthFile ?? PI_AUTH_FILE,
-      options.codexAuthFile ?? CODEX_AUTH_FILE
+      options.codexAuthFile ?? CODEX_AUTH_FILE,
+      options.accounts
     ),
   });
 };

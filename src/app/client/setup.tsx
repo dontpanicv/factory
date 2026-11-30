@@ -1,3 +1,4 @@
+import { ModelAccounts } from "../../agents/client/accounts.tsx";
 import { Projects } from "../../projects/client/projects.tsx";
 import { Resources } from "../../sandbox/client/resources.tsx";
 import { Secrets } from "../../secrets/client/secrets.tsx";
@@ -23,9 +24,15 @@ const TABS = [
     id: "secrets",
     title: "Secrets",
   },
+  {
+    hint: "ChatGPT accounts for the models, with their limits",
+    id: "accounts",
+    title: "Model accounts",
+  },
 ] as const;
 
 const PANELS = {
+  accounts: ModelAccounts,
   projects: Projects,
   resources: Resources,
   secrets: Secrets,

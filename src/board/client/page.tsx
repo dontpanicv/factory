@@ -6,6 +6,7 @@ import {
   type BoardData,
   BoardMain,
   BoardSide,
+  ChannelTasks,
   type Connection,
   loadBoard,
   type Run,
@@ -82,6 +83,27 @@ const useKeys = (query: BoardQuery) => {
   }, [query]);
 };
 
+/** A task reference in a text (`#12`) opens in the pane, and the view stays. Capture: before the app's own link handler. */
+const useTaskRefs = (query: BoardQuery) => {
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const link =
+        event.target instanceof Element
+          ? event.target.closest<HTMLAnchorElement>("a[data-thread]")
+          : null;
+      const plain =
+        event.button === 0 &&
+        !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+      if (link?.dataset.thread !== undefined && plain) {
+        event.preventDefault();
+        navigate(boardHref(query, { thread: link.dataset.thread }));
+      }
+    };
+    addEventListener("click", onClick, true);
+    return () => removeEventListener("click", onClick, true);
+  }, [query]);
+};
+
 export const BoardPage = (props: {
   readonly query: BoardQuery;
   readonly user: string;
@@ -90,6 +112,7 @@ export const BoardPage = (props: {
   const now = useNow();
   const { connection, reload, version } = useBoardEvents();
   useKeys(query);
+  useTaskRefs(query);
   const [data, setData] = useState<BoardData | null>(null);
   const [thread, setThread] = useState<ThreadData | null | undefined>(
     undefined
@@ -166,9 +189,25 @@ export const BoardPage = (props: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new view closes the sidebar.
   useEffect(() => setSide(false), [listKey, query.thread]);
 
+  // One pane on the right, as in Slack: the open thread, or else the channel's tasks when the person opened them.
+  const [tasks, setTasks] = useState(false);
+  const toggleTasks = () => {
+    if (query.thread === null) {
+      setTasks((shown) => !shown);
+    } else {
+      setTasks(true);
+      navigate(boardHref(query, { thread: null }));
+    }
+  };
+  const closeTasks = () => setTasks(false);
   const pane = query.thread !== null && thread !== undefined;
+  const listing = data?.listing;
+  const channelTasks =
+    tasks && query.thread === null && listing?.kind === "threads"
+      ? listing
+      : null;
   const classes = ["board"];
-  if (pane) {
+  if (pane || channelTasks !== null) {
     classes.push("board--pane");
   }
   if (side) {
@@ -188,9 +227,21 @@ export const BoardPage = (props: {
             onError={setError}
             onMenu={toggleSide}
             onSent={sent}
+            onTasks={toggleTasks}
             query={query}
+            tasks={channelTasks !== null}
           />
         </>
+      )}
+      {channelTasks === null ? null : (
+        <ChannelTasks
+          channel={query.channel ?? ""}
+          finished={channelTasks.finished}
+          now={now}
+          onClose={closeTasks}
+          open={channelTasks.open}
+          query={query}
+        />
       )}
       {pane ? (
         <ThreadPane

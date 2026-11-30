@@ -1,6 +1,7 @@
 import {
   Editor,
   NAME_HINT,
+  NAME_PATTERN,
   NewButton,
   RowActions,
   Text,
@@ -25,11 +26,11 @@ export const Projects = (props: {
     event.preventDefault();
     const form = new FormData(event.currentTarget as HTMLFormElement);
     editor.save({
-      branch: String(form.get("branch") || "main"),
+      branch: String(form.get("branch") ?? "").trim(),
       name: String(form.get("name")),
       setup: String(form.get("setup") ?? ""),
       tokenSecret: String(form.get("tokenSecret") ?? ""),
-      url: String(form.get("url")),
+      url: String(form.get("url") ?? "").trim(),
     } as Project);
   };
   return (
@@ -72,6 +73,7 @@ export const Projects = (props: {
         label="Name"
         mono
         name="name"
+        pattern={NAME_PATTERN}
         placeholder="pipes"
         readOnly={project !== undefined}
         required
@@ -90,6 +92,7 @@ export const Projects = (props: {
         mono
         name="branch"
         placeholder="main"
+        required
         value={project?.branch ?? "main"}
       />
       <div class="field">

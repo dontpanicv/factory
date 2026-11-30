@@ -36,6 +36,9 @@ const OPEN_LIMIT = 200;
 const LIST_LIMIT = 200;
 const THREAD_LIMIT = 100;
 const CHANNEL_LIMIT = 500;
+/** How many of a channel's newest tasks the tasks column reads, for its finished ones. */
+const FINISHED_LIMIT = 30;
+const FINISHED_STATES = new Set<TaskState>(["canceled", "completed", "failed"]);
 /** How many of the feed's newest events fill the activity view: the most that one read answers. */
 const RECENT_EVENTS = 100;
 /** The feed is at its bottom when less than this many pixels are below the view. */
@@ -44,14 +47,15 @@ const BOTTOM_SLACK_PX = 48;
 interface Channel {
   readonly open: number;
   readonly path: string;
-  readonly threads?: number;
 }
 
-/** What the main column lists: messages (activity), a channel's threads, or tasks. */
+/** What the main column lists: messages (activity), a channel's threads and tasks, or tasks. */
 export type Listing =
   | { readonly kind: "feed"; readonly messages: readonly MessageView[] }
   | {
+      readonly finished: readonly ThreadSummaryView[];
       readonly kind: "threads";
+      readonly open: readonly ThreadSummaryView[];
       readonly threads: readonly ThreadSummaryView[];
     }
   | { readonly kind: "tasks"; readonly tasks: readonly ThreadSummaryView[] };
@@ -83,7 +87,7 @@ const listTasks = async (query: BoardQuery): Promise<Listing> => {
   };
 };
 
-/** The newest messages across every channel, oldest first: from the newest events of the board's feed. */
+/** The newest messages across every channel, newest first (as Slack's activity): from the newest events of the board's feed. */
 const listRecent = async (): Promise<Listing> => {
   const page = await get<{ events: Array<{ message?: MessageView }> }>(
     "/events",
@@ -101,17 +105,35 @@ const listRecent = async (): Promise<Listing> => {
   return {
     kind: "feed",
     messages: [...messages.values()].toSorted(
-      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
+      (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
     ),
   };
 };
 
 const listThreads = async (channel: string): Promise<Listing> => {
-  const page = await get<{ threads: ThreadSummaryView[] }>("/threads", {
-    channel,
-    limit: THREAD_LIMIT,
-  });
-  return { kind: "threads", threads: page.threads };
+  const pages = await Promise.all([
+    get<{ threads: ThreadSummaryView[] }>("/threads", {
+      channel,
+      limit: THREAD_LIMIT,
+    }),
+    get<TasksPage>("/tasks", { channel, limit: LIST_LIMIT, state: "open" }),
+    get<TasksPage>("/tasks", {
+      channel,
+      latest: true,
+      limit: FINISHED_LIMIT,
+      state: "all",
+    }),
+  ]);
+  const [threads, open, recent] = pages;
+  return {
+    finished: recent.tasks.filter(
+      ({ message }) =>
+        message.task !== undefined && FINISHED_STATES.has(message.task.state)
+    ),
+    kind: "threads",
+    open: open.tasks,
+    threads: threads.threads,
+  };
 };
 
 const listingOf = (query: BoardQuery) => {
@@ -126,7 +148,7 @@ const listingOf = (query: BoardQuery) => {
 export const loadBoard = async (query: BoardQuery): Promise<BoardData> => {
   const [open, channels, listing] = await Promise.all([
     get<TasksPage>("/tasks", { limit: OPEN_LIMIT, state: "open" }),
-    get<{ channels: Array<{ path: string; threads?: number }> }>("/channels", {
+    get<{ channels: Array<{ path: string }> }>("/channels", {
       limit: CHANNEL_LIMIT,
     }),
     listingOf(query),
@@ -136,7 +158,6 @@ export const loadBoard = async (query: BoardQuery): Promise<BoardData> => {
     channels: channels.channels.map((channel) => ({
       open: roots.filter((root) => root.channel === channel.path).length,
       path: channel.path,
-      ...(channel.threads === undefined ? {} : { threads: channel.threads }),
     })),
     listing,
     open: roots,
@@ -326,12 +347,12 @@ export const BoardSide = (props: {
             )}
             {channels.map((channel) => (
               <SideItem
-                count={channel.open === 0 ? channel.threads : channel.open}
+                count={channel.open}
                 current={query.channel === channel.path}
                 href={boardHref(query, {
                   channel: channel.path,
                   thread: null,
-                  view: query.view === "tasks" ? "tasks" : "channel",
+                  view: "channel",
                 })}
                 key={channel.path}
                 title={`#${channel.path}${channel.open === 0 ? "" : ` · ${channel.open} open tasks`}`}
@@ -399,9 +420,12 @@ const MainHead = (props: {
   readonly data: BoardData;
   readonly now: number;
   readonly onMenu: () => void;
+  readonly onTasks: () => void;
   readonly query: BoardQuery;
+  /** Whether the tasks column of the channel shows. */
+  readonly tasks: boolean;
 }) => {
-  const { query } = props;
+  const { data, query } = props;
   let title = "Latest";
   let meta = "the newest messages of every channel";
   if (query.view === "channel") {
@@ -411,7 +435,7 @@ const MainHead = (props: {
     title = query.channel === null ? "Tasks" : `#${query.channel}`;
     meta = FILTER_HELP[query.state];
   }
-  const canSwitch = query.channel !== null && !query.channel.endsWith("/");
+  const oneChannel = query.channel !== null && !query.channel.endsWith("/");
   return (
     <header class="col-head">
       <button
@@ -424,31 +448,22 @@ const MainHead = (props: {
       </button>
       <h1 class="col-head__title">{title}</h1>
       <span class="col-head__meta truncate">{meta}</span>
-      {canSwitch && query.channel !== null ? (
+      {oneChannel && query.channel !== null ? (
         <ChannelAgents channel={query.channel} />
       ) : null}
       <span class="spacer" />
-      {canSwitch ? (
-        <nav aria-label="Channel view" class="switch">
-          <a
-            aria-current={query.view === "channel" ? "page" : undefined}
-            href={boardHref(query, { thread: null, view: "channel" })}
-          >
-            Threads
-          </a>
-          <a
-            aria-current={query.view === "tasks" ? "page" : undefined}
-            href={boardHref(query, {
-              state: "open",
-              thread: null,
-              view: "tasks",
-            })}
-          >
-            Tasks
-          </a>
-        </nav>
+      {data.listing.kind === "threads" ? (
+        <button
+          aria-pressed={props.tasks}
+          class="button button--small button--secondary"
+          onClick={props.onTasks}
+          title="The tasks of this channel"
+          type="button"
+        >
+          {`Tasks${data.listing.open.length === 0 ? "" : ` · ${data.listing.open.length}`}`}
+        </button>
       ) : null}
-      <Counts now={props.now} open={props.data.open} query={query} />
+      <Counts now={props.now} open={data.open} query={query} />
       <span
         class={`live live--${props.connection}`}
         title="Board events come in as they happen"
@@ -538,12 +553,12 @@ const ActivityFeed = (props: {
   readonly query: BoardQuery;
 }) => {
   const { now, query } = props;
-  const item = (message: MessageView, continued: boolean) => {
+  // Each message stands alone: newest first, a message does not continue the one above it.
+  const item = (message: MessageView) => {
     const thread = message.re ?? message.id;
     return (
       <Message
         context={<Where message={message} query={query} />}
-        continued={continued}
         href={boardHref(query, { thread })}
         key={message.id}
         message={message}
@@ -554,18 +569,18 @@ const ActivityFeed = (props: {
     );
   };
   return (
-    <Feed
-      last={props.messages.at(-1)?.id ?? ""}
-      scope={boardHref(query, { thread: null })}
-    >
-      {props.messages.length === 0 ? (
-        <p class="empty">
-          Nothing on the board yet. Make a channel, then start a thread below.
-        </p>
-      ) : (
-        <Timeline item={item} messages={props.messages} now={now} />
-      )}
-    </Feed>
+    <div class="feed-wrap">
+      <div class="feed">
+        {props.messages.length === 0 ? (
+          <p class="empty">
+            Nothing on the board yet. Make a channel with +, then start a thread
+            in it.
+          </p>
+        ) : (
+          <Timeline item={item} messages={props.messages} now={now} />
+        )}
+      </div>
+    </div>
   );
 };
 
@@ -575,8 +590,9 @@ const ChannelFeed = (props: {
   readonly threads: readonly ThreadSummaryView[];
 }) => {
   const { now, query } = props;
+  const { threads } = props;
   const summaries = new Map(
-    props.threads.map((summary) => [summary.message.id, summary])
+    threads.map((summary) => [summary.message.id, summary])
   );
   const item = (message: MessageView, continued: boolean) => {
     const summary = summaries.get(message.id);
@@ -599,15 +615,15 @@ const ChannelFeed = (props: {
   // The board lists threads by latest activity, newest last: so does the feed.
   return (
     <Feed
-      last={props.threads.at(-1)?.message.id ?? ""}
+      last={threads.at(-1)?.message.id ?? ""}
       scope={boardHref(query, { thread: null })}
     >
-      {props.threads.length === 0 ? (
+      {threads.length === 0 ? (
         <p class="empty">Nothing in this channel yet. Start a thread below.</p>
       ) : (
         <Timeline
           item={item}
-          messages={props.threads.map((summary) => summary.message)}
+          messages={threads.map((summary) => summary.message)}
           now={now}
         />
       )}
@@ -738,45 +754,106 @@ const TaskGrid = (props: {
   </>
 );
 
-/** The composer of the main column: where it posts, and what it starts, by the view. */
+/** A task in the column of its channel: its state, its title, and what matters about it now. */
+const TaskItem = (props: {
+  readonly now: number;
+  readonly query: BoardQuery;
+  readonly summary: ThreadSummaryView;
+}) => {
+  const { now, query } = props;
+  const root = props.summary.message;
+  const note = taskNow(root, now);
+  return (
+    <a
+      aria-current={query.thread === root.id ? "true" : undefined}
+      class="task-item"
+      href={boardHref(query, { thread: root.id })}
+    >
+      {root.task === undefined ? null : (
+        <StateMark state={stateNow(root.task, now)} />
+      )}
+      <span class="task-item__title">
+        <span class="muted mono">{`#${root.id}`}</span>
+        <span class="truncate">{titleOf(root.text)}</span>
+      </span>
+      <span class="task-item__meta truncate">
+        {`${note === "" ? "" : `${note} · `}${shortAge(lastActive(props.summary), now)}`}
+      </span>
+    </a>
+  );
+};
+
+/**
+ * The tasks of a channel in the right pane, where an open thread also shows: the open ones, then the newest
+ * finished ones.
+ */
+export const ChannelTasks = (props: {
+  readonly channel: string;
+  readonly finished: readonly ThreadSummaryView[];
+  readonly now: number;
+  readonly onClose: () => void;
+  readonly open: readonly ThreadSummaryView[];
+  readonly query: BoardQuery;
+}) => {
+  const item = (summary: ThreadSummaryView) => (
+    <TaskItem
+      key={summary.message.id}
+      now={props.now}
+      query={props.query}
+      summary={summary}
+    />
+  );
+  return (
+    <aside aria-label="Tasks" class="board__pane">
+      <header class="col-head">
+        <h2 class="col-head__title">Tasks</h2>
+        <span class="col-head__meta">{`in #${props.channel}`}</span>
+        <span class="spacer" />
+        <button
+          aria-label="Close"
+          class="col-head__tool"
+          onClick={props.onClose}
+          title="Close"
+          type="button"
+        >
+          ×
+        </button>
+      </header>
+      <div class="channel__tasks-list">
+        <h2 class="channel__tasks-head label">{`Open tasks · ${props.open.length}`}</h2>
+        {props.open.length === 0 ? (
+          <p class="empty">No open tasks. Turn on "task" in the composer.</p>
+        ) : (
+          props.open.map(item)
+        )}
+        {props.finished.length === 0 ? null : (
+          <>
+            <h2 class="channel__tasks-head label">Finished</h2>
+            {props.finished.map(item)}
+          </>
+        )}
+      </div>
+    </aside>
+  );
+};
+
+/** The composer posts where the page is, as in Slack: only a channel has one. It starts threads or tasks. */
 const MainComposer = (props: {
+  readonly channel: string;
   readonly data: BoardData;
   readonly onError: (message: string) => void;
   readonly onSent: (sent: Sent) => void;
-  readonly query: BoardQuery;
 }) => {
-  const { data, query } = props;
-  const known = knownLabels(data.open);
-  const paths = data.channels.map((channel) => channel.path);
-  const exact =
-    query.channel !== null && !query.channel.endsWith("/")
-      ? query.channel
-      : undefined;
-  if (query.view === "channel" && exact !== undefined) {
-    return (
-      <Composer
-        channel={exact}
-        known={known}
-        onError={props.onError}
-        onSent={props.onSent}
-        placeholder={`message #${exact}…`}
-        scope={`channel:${exact}`}
-        tasks="toggle"
-      />
-    );
-  }
-  const tasks = query.view === "tasks";
-  const inSubtree = paths.filter((path) => inFilter(path, query.channel));
+  const { channel } = props;
   return (
     <Composer
-      channels={inSubtree.length === 0 ? paths : inSubtree}
-      known={known}
+      channel={channel}
+      known={knownLabels(props.data.open)}
       onError={props.onError}
       onSent={props.onSent}
-      placeholder="start a thread…"
-      scope={tasks ? "tasks" : "activity"}
-      tasks={tasks ? "always" : "toggle"}
-      {...(exact === undefined ? {} : { channel: exact })}
+      placeholder={`message #${channel}…`}
+      scope={`channel:${channel}`}
+      tasks="toggle"
     />
   );
 };
@@ -788,7 +865,10 @@ export const BoardMain = (props: {
   readonly onError: (message: string) => void;
   readonly onMenu: () => void;
   readonly onSent: (sent: Sent) => void;
+  readonly onTasks: () => void;
   readonly query: BoardQuery;
+  /** Whether the right pane shows the channel's tasks. */
+  readonly tasks: boolean;
 }) => {
   const { data, now, query } = props;
   const { listing } = data;
@@ -803,7 +883,17 @@ export const BoardMain = (props: {
       />
     );
   } else if (listing.kind === "threads") {
-    body = <ChannelFeed now={now} query={query} threads={listing.threads} />;
+    body = (
+      <>
+        <ChannelFeed now={now} query={query} threads={listing.threads} />
+        <MainComposer
+          channel={query.channel ?? ""}
+          data={data}
+          onError={props.onError}
+          onSent={props.onSent}
+        />
+      </>
+    );
   } else {
     body = <ActivityFeed messages={listing.messages} now={now} query={query} />;
   }
@@ -814,15 +904,11 @@ export const BoardMain = (props: {
         data={data}
         now={now}
         onMenu={props.onMenu}
+        onTasks={props.onTasks}
         query={query}
+        tasks={props.tasks}
       />
       {body}
-      <MainComposer
-        data={data}
-        onError={props.onError}
-        onSent={props.onSent}
-        query={query}
-      />
     </section>
   );
 };

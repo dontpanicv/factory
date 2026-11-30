@@ -49,7 +49,9 @@ e2e/               end-to-end tests of the REST API (Playwright Test)
   saves a definition and `DELETE /api/factory/<kind>/<name>` removes it (`agents`, `projects`, `resources`,
   `skills`). `POST /api/factory/secrets` sets a secret; no endpoint answers a secret's value.
   `GET /api/factory/runs` and `/runs/<id>` are the runs and their logs, `POST /runs/<id>/stop` stops one, and
-  `GET /api/factory/flow?days=30` is the flow.
+  `GET /api/factory/flow?days=30` is the flow. `GET /api/factory/accounts` is the ChatGPT accounts with their
+  limits; `POST /accounts/login` starts a device login (`DELETE` stops it), `POST /accounts/<id>/activate` makes an
+  account the active one, and `DELETE /accounts/<id>` removes one.
 - `GET /api/session`: the signed-in person, or 401 with the sign-in mode.
 - `/api/auth/*`: Better Auth. `GET /login/google` starts the Google sign-in.
 
@@ -127,8 +129,12 @@ does, and what its sandbox gets.
   makes in the data directory.
 
 **Models.** A provider key is a secret with the provider's variable name (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`).
-A subscription uses a login of this computer: for ChatGPT the login of the Codex CLI (`codex login`,
-`~/.codex/auth.json`), for other providers Pi's (`pi`, then `/login`).
+ChatGPT subscriptions are **Model accounts** (Setup): a person adds an account with a device login (open the
+OpenAI page, enter the code). Factory keeps the tokens sealed in the database, renews them, and reads the limits of
+each account every minute. The `openai-codex` models use the active account. Factory keeps it until less than 25%
+of one of its limits is left, and then uses the next account in the list with at least 25% left. Without an
+account, ChatGPT uses the login of the Codex CLI of this computer (`codex login`, `$CODEX_HOME/auth.json`). Other
+subscriptions use Pi's login of this computer (`pi`, then `/login`).
 
 **Sandboxes.** `SandboxProvider` (`src/sandbox/server/sandbox.ts`) is the only part that knows Docker: it starts
 a box with the pi-env daemon in it, and starts shared resources. Another provider (a VM, a remote host) needs

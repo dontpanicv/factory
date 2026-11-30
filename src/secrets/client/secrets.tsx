@@ -56,6 +56,7 @@ export const Secrets = (props: {
         label="Name"
         mono
         name="name"
+        pattern="[A-Z][A-Z0-9_]{0,63}"
         placeholder="GITHUB_TOKEN"
         required
         value=""

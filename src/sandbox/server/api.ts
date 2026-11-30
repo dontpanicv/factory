@@ -39,11 +39,6 @@ export const resourceStates = async ({
 /** Save a shared resource. One that runs starts again, so the change applies at once. */
 const save = async (parts: Parts, input: Record<string, unknown>) => {
   const { provider, resources, secrets } = parts;
-  if ((input.image ?? "") === "" && (input.container ?? "") === "") {
-    throw new Error(
-      "A shared resource needs an image, or the name of a container that runs."
-    );
-  }
   const before = resources.get(String(input.name ?? ""));
   const old = before === null ? null : resourceSpec(before, secrets);
   const states: Record<string, string> =

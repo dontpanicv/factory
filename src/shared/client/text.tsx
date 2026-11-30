@@ -5,13 +5,44 @@ import type { VNode } from "preact";
 /** A URL in text, without the punctuation that ends its sentence. */
 const URL_TEXT = /https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?]/g;
 
-/** Text with its URLs as links. Preact escapes the rest. */
+/**
+ * A task or a thread of the board, as people and agents write it: `#12`. A number after a word for a different
+ * thing (`PR #42`, `issue #7`) is not a task.
+ * shortcut: a bare `#42` that means a pull request still links to a task; read the board to know, if that is wrong too often.
+ */
+const TASK_REF =
+  /(?<![\w&/#])(?<!\b(?:prs?|pull requests?|pulls?|issues?|mrs?|merge requests?|commits?)\s*)#(\d{1,12})(?!\w)/gi;
+
+/**
+ * Text with its task references as links to the task. `data-thread` lets the board open the task in its
+ * pane and keep its view; elsewhere the link opens the task's own page.
+ */
+const Refs = (props: { readonly text: string }) => {
+  const parts: (string | VNode)[] = [];
+  let from = 0;
+  for (const match of props.text.matchAll(TASK_REF)) {
+    const [ref, id = ""] = match;
+    parts.push(props.text.slice(from, match.index));
+    parts.push(
+      <a data-thread={id} href={`/board/tasks/${id}`} key={match.index}>
+        {ref}
+      </a>
+    );
+    from = match.index + ref.length;
+  }
+  parts.push(props.text.slice(from));
+  return <>{parts}</>;
+};
+
+/** Text with its URLs and task references as links. Preact escapes the rest. */
 export const Linked = (props: { readonly text: string }) => {
   const parts: (string | VNode)[] = [];
   let from = 0;
   for (const match of props.text.matchAll(URL_TEXT)) {
     const [url] = match;
-    parts.push(props.text.slice(from, match.index));
+    parts.push(
+      <Refs key={`text-${from}`} text={props.text.slice(from, match.index)} />
+    );
     parts.push(
       <a href={url} key={match.index} rel="noopener" target="_blank">
         {url}
@@ -19,7 +50,7 @@ export const Linked = (props: { readonly text: string }) => {
     );
     from = match.index + url.length;
   }
-  parts.push(props.text.slice(from));
+  parts.push(<Refs key={`text-${from}`} text={props.text.slice(from)} />);
   return <>{parts}</>;
 };
 

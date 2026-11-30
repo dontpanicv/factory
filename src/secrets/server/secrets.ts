@@ -60,17 +60,14 @@ export interface Secrets {
   readonly values: (wanted: readonly string[]) => Record<string, string>;
 }
 
-export const secretsOf = (db: Database, key: Buffer): Secrets => {
-  const seal = (plain: string) => {
-    const iv = randomBytes(IV_BYTES);
-    const cipher = createCipheriv("aes-256-gcm", key, iv);
-    const sealed = Buffer.concat([
-      cipher.update(plain, "utf8"),
-      cipher.final(),
-    ]);
-    return `${SEALED}${[iv, cipher.getAuthTag(), sealed].map((part) => part.toString("base64")).join(":")}`;
-  };
-  const open = (stored: string) => {
+/** Seals and opens values with AES-256-GCM. A value that was not sealed opens as it is. */
+export interface Sealer {
+  readonly open: (stored: string) => string;
+  readonly seal: (plain: string) => string;
+}
+
+export const sealerOf = (key: Buffer): Sealer => ({
+  open: (stored) => {
     if (!stored.startsWith(SEALED)) {
       return stored;
     }
@@ -87,7 +84,19 @@ export const secretsOf = (db: Database, key: Buffer): Secrets => {
       decipher.update(Buffer.from(sealed, "base64")),
       decipher.final(),
     ]).toString("utf8");
-  };
+  },
+  seal: (plain) => {
+    const iv = randomBytes(IV_BYTES);
+    const cipher = createCipheriv("aes-256-gcm", key, iv);
+    const sealed = Buffer.concat([
+      cipher.update(plain, "utf8"),
+      cipher.final(),
+    ]);
+    return `${SEALED}${[iv, cipher.getAuthTag(), sealed].map((part) => part.toString("base64")).join(":")}`;
+  },
+});
+
+export const secretsOf = (db: Database, { open, seal }: Sealer): Secrets => {
   const value = (name: string) => {
     const stored = db
       .query<{ value: string }, [string]>(
@@ -123,6 +132,9 @@ export const secretsOf = (db: Database, key: Buffer): Secrets => {
         throw new Error(
           "A secret has the name of an environment variable: GITHUB_TOKEN."
         );
+      }
+      if (secret === "") {
+        throw new Error("A secret needs a value.");
       }
       db.query(
         `INSERT INTO secrets (name, value, updated_at) VALUES (?, ?, ?)

@@ -23,7 +23,6 @@ const KIB = 1024;
 const LIST_ITEM = /^(\s*)([-*]|\d+\.)\s(.*)$/;
 const NUMBERED = /^\d+\.$/;
 const NOT_DIGITS = /\D/g;
-const CHANNEL_HASH = /^#/;
 const FORMAT: Record<string, string> = { b: "**", e: "`", i: "_" };
 
 /** When a message goes out: in a while or at a time, and again every so often. The board checks it. */
@@ -405,30 +404,18 @@ const Chip = (props: {
   </span>
 );
 
-/** A field in the box with a word before it: `# channel`, `needs`. */
-const Field = (props: {
-  readonly label: string;
-  readonly list?: string;
+/** The field of the tasks that a new task waits for. */
+const NeedsField = (props: {
   readonly onInput: (event: Event) => void;
-  readonly placeholder: string;
-  readonly prefix: string;
   readonly value: string;
-  readonly wide?: boolean;
 }) => (
-  <label
-    class={
-      props.wide === true
-        ? "composer__field composer__field--wide"
-        : "composer__field"
-    }
-  >
-    <span class="composer__prefix">{props.prefix}</span>
+  <label class="composer__field">
+    <span class="composer__prefix">needs</span>
     <input
-      aria-label={props.label}
+      aria-label="The tasks this one waits for"
       autoComplete="off"
-      data-suggest={props.list}
       onInput={props.onInput}
-      placeholder={props.placeholder}
+      placeholder="task IDs it waits for: #12 #14"
       value={props.value}
     />
   </label>
@@ -565,9 +552,7 @@ const Footer = (props: {
 );
 
 export const Composer = (props: {
-  /** Pick a channel from these; without them the message goes to `channel` or is a reply. */
-  readonly channels?: readonly string[];
-  /** The channel it posts to, or the one the picker starts on. */
+  /** The channel of the page: a new thread or task goes there. */
   readonly channel?: string;
   /** A blocked task: the reply continues it, unless the person turns that off. */
   readonly continues?: boolean;
@@ -580,12 +565,11 @@ export const Composer = (props: {
   readonly re?: string;
   /** The place of its draft. */
   readonly scope: string;
-  /** Whether a new thread can start as a task (`toggle`) or always does (`always`). */
-  readonly tasks: "always" | "never" | "toggle";
+  /** Whether a new thread can start as a task. */
+  readonly tasks: "never" | "toggle";
 }) => {
   const [text, setText] = useState(() => readDraft(props.scope));
-  const [channel, setChannel] = useState(props.channel ?? "");
-  const [task, setTask] = useState(props.tasks === "always");
+  const [task, setTask] = useState(false);
   const [needsOpen, setNeedsOpen] = useState(false);
   const [needs, setNeeds] = useState("");
   const [labels, setLabels] = useState<Record<string, string>>({});
@@ -604,10 +588,6 @@ export const Composer = (props: {
   useEffect(() => {
     setText(readDraft(props.scope));
   }, [props.scope]);
-
-  useEffect(() => {
-    setChannel(props.channel ?? "");
-  }, [props.channel]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the box grows with its text.
   useLayoutEffect(() => {
@@ -662,21 +642,17 @@ export const Composer = (props: {
     area.current?.focus();
   };
 
-  const target = channel.trim().replace(CHANNEL_HASH, "");
   const hasContent = text.trim() !== "" || files.length > 0;
-  const canSend = !busy && hasContent && (reply || target !== "");
+  const canSend = !busy && hasContent && (reply || props.channel !== undefined);
 
   const send = async () => {
     if (!canSend) {
-      if (hasContent && !reply && target === "") {
-        props.onError("Pick a channel to post in.");
-      }
       return;
     }
     setBusy(true);
     try {
       const id = await submit({
-        channel: target,
+        channel: props.channel ?? "",
         continueTask: props.continues === true && cont,
         files,
         labels,
@@ -692,7 +668,7 @@ export const Composer = (props: {
       setNeeds("");
       setNeedsOpen(false);
       setLater(null);
-      setTask(props.tasks === "always");
+      setTask(false);
       props.onSent({ id });
     } catch (error) {
       props.onError(error instanceof Error ? error.message : String(error));
@@ -736,8 +712,6 @@ export const Composer = (props: {
     attach([...(input.files ?? [])]);
     input.value = "";
   };
-  const onChannel = (event: Event) =>
-    setChannel((event.currentTarget as HTMLInputElement).value);
   const onNeeds = (event: Event) =>
     setNeeds((event.currentTarget as HTMLInputElement).value);
   const openPicker = () => picker.current?.click();
@@ -775,33 +749,7 @@ export const Composer = (props: {
   return (
     <div class="composer" ref={root}>
       <div class="composer__box">
-        {props.channels === undefined ? null : (
-          <Field
-            label="Channel"
-            list="composer-channels"
-            onInput={onChannel}
-            placeholder="channel"
-            prefix="#"
-            value={channel}
-          />
-        )}
-        {props.channels === undefined ? null : (
-          <datalist id="composer-channels">
-            {props.channels.map((path) => (
-              <option key={path} value={path} />
-            ))}
-          </datalist>
-        )}
-        {showNeeds ? (
-          <Field
-            label="The tasks this one waits for"
-            onInput={onNeeds}
-            placeholder="task IDs it waits for: #12 #14"
-            prefix="needs"
-            value={needs}
-            wide
-          />
-        ) : null}
+        {showNeeds ? <NeedsField onInput={onNeeds} value={needs} /> : null}
         {labelEntries.length === 0 ? null : (
           <div class="composer__chips">
             {labelEntries.map(([key, value]) => (

@@ -63,10 +63,16 @@ test("a definition with a bad name or without a needed setting is refused", asyn
   for (const [kind, body] of [
     ["projects", { name: "Bad Name", url: "https://example.com/a.git" }],
     ["projects", { name: "no-url" }],
+    ["projects", { name: "no-url", url: " " }],
+    ["projects", { branch: "", name: "no-url", url: "https://example.com" }],
     ["projects", { name: `${"x".repeat(41)}`, url: "https://example.com" }],
     ["skills", { name: "../etc" }],
     ["skills", {}],
+    ["skills", { body: "1. Look.", name: "no-text" }],
+    ["skills", { description: "How to look", name: "no-text" }],
     ["resources", { name: "no-image" }],
+    ["resources", { container: " ", image: "", name: "no-image" }],
+    ["secrets", { name: "NO_VALUE", value: "" }],
     ["resources", { image: "redis:7-alpine", name: "Bad_Name" }],
   ] as const) {
     const answer = await factory.post(`${FACTORY}/${kind}`, body);
@@ -75,10 +81,12 @@ test("a definition with a bad name or without a needed setting is refused", asyn
     expect(answer.body.error.message.length).toBeGreaterThan(0);
   }
   const body = await overview(factory);
-  for (const name of ["no-url", "no-image"]) {
+  for (const name of ["no-url", "no-image", "no-text"]) {
     expect(named(body.projects, name)).toBeUndefined();
     expect(named(body.resources, name)).toBeUndefined();
+    expect(named(body.skills, name)).toBeUndefined();
   }
+  expect(body.secrets).not.toContain("NO_VALUE");
 });
 
 test("a skill is saved, changed and removed", async ({ request }) => {
@@ -94,10 +102,14 @@ test("a skill is saved, changed and removed", async ({ request }) => {
     description: "How to look",
     name,
   });
-  await factory.post(`${FACTORY}/skills`, { body: "New.", name });
+  await factory.post(`${FACTORY}/skills`, {
+    body: "New.",
+    description: "How to look again",
+    name,
+  });
   expect(named((await overview(factory)).skills, name)).toEqual({
     body: "New.",
-    description: "",
+    description: "How to look again",
     name,
   });
   await factory.del(`${FACTORY}/skills/${name}`);

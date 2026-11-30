@@ -15,6 +15,8 @@ test.describe.configure({ mode: "serial" });
 
 const name = unique("e2e-agent");
 const room = unique("e2e-agents");
+/** A model that Pi knows. These agents take no task, so it needs no credentials. */
+const model = "anthropic/claude-haiku-4-5";
 
 const overviewOf = async (factory: Api) =>
   (await factory.get(FACTORY)).body.agents.find(
@@ -22,7 +24,7 @@ const overviewOf = async (factory: Api) =>
   );
 
 test("an agent is saved with its defaults", async ({ request }) => {
-  const saved = await api(request).post(`${FACTORY}/agents`, { name });
+  const saved = await api(request).post(`${FACTORY}/agents`, { model, name });
   expect(saved.status).toBe(200);
   expect(saved.body).toEqual({
     channels: [],
@@ -31,7 +33,7 @@ test("an agent is saved with its defaults", async ({ request }) => {
     image: "",
     instructions: "",
     maxTurns: 80,
-    model: "",
+    model,
     name,
     parallel: 1,
     projects: [],
@@ -43,24 +45,32 @@ test("an agent is saved with its defaults", async ({ request }) => {
   });
 });
 
-test("an agent with a bad name, schedule or limit is refused", async ({
+test("an agent with a bad name, model, schedule or limit is refused", async ({
   request,
 }) => {
   const factory = api(request);
   const schedule = { channel: room, cron: "0 8 * * *", text: "Check" };
   for (const body of [
-    { name: "Bad Name" },
-    { name: "" },
-    { name, schedules: [{ ...schedule, cron: "every morning" }] },
-    { name, schedules: [{ ...schedule, cron: "61 8 * * *" }] },
-    { name, schedules: [{ ...schedule, zone: "Mars/Olympus" }] },
-    { name, parallel: 0 },
-    { maxTurns: 1.5, name },
-    { channels: "not-a-list", name },
+    { model, name: "Bad Name" },
+    { model, name: "" },
+    { name },
+    { model: "", name },
+    { model: "claude", name },
+    { model: "anthropic/no-such-model", name },
+    { model, name, thinking: "a lot" },
+    { model, name, schedules: [{ ...schedule, cron: "every morning" }] },
+    { model, name, schedules: [{ ...schedule, cron: "61 8 * * *" }] },
+    { model, name, schedules: [{ ...schedule, zone: "Mars/Olympus" }] },
+    { model, name, schedules: [{ ...schedule, channel: "" }] },
+    { model, name, schedules: [{ ...schedule, text: " " }] },
+    { model, name, parallel: 0 },
+    { maxTurns: 1.5, model, name },
+    { channels: "not-a-list", model, name },
   ]) {
     const answer = await factory.post(`${FACTORY}/agents`, body);
     expect(answer.status, JSON.stringify(body)).toBe(400);
     expect(answer.body.error.code).toBe("invalid");
+    expect(answer.body.error.message.length).toBeGreaterThan(0);
   }
   // The refused changes did not change the agent.
   expect((await overviewOf(factory)).schedules).toEqual([]);
@@ -75,6 +85,7 @@ test("the overview has the agent with its runs and the next time of its schedule
     description: "Checks things.",
     // It takes no task: these tests are about its definition.
     enabled: false,
+    model,
     name,
     schedules: [
       {
