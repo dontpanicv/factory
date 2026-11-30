@@ -33,6 +33,9 @@ const RENEW_BEFORE_MS = 5 * 60_000;
 const DEVICE_CODE_SECONDS = 15 * 60;
 /** Where the Codex CLI reads the limits of a ChatGPT login. */
 const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
+/** The usage limit resets of a ChatGPT login (`GET`), and `/consume` uses one. The Codex CLI uses the same. */
+const RESETS_URL =
+  "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 const DEVICE_CODE = "device_code";
 const AUTH_CLAIM = "https://api.openai.com/auth";
 const PROFILE_CLAIM = "https://api.openai.com/profile";
@@ -42,6 +45,14 @@ export interface LimitWindow {
   readonly minutes: number | null;
   readonly resetsAt: number | null;
   readonly usedPercent: number;
+}
+
+/** A usage limit reset: it sets the limits of the account to zero used. */
+export interface LimitReset {
+  /** When ChatGPT removes the reset if nobody uses it. Null: not known. */
+  readonly expiresAt: number | null;
+  readonly id: string;
+  readonly title: string | null;
 }
 
 /** `ok`: Factory read the limits. `error`: the last read failed (`error` says why). */
@@ -56,6 +67,10 @@ export interface AccountView {
   /** The smallest part (percent) left of the limit windows; 0 at a limit. Null: not known. */
   readonly left: number | null;
   readonly plan: string | null;
+  /** The resets that are available, the first to expire first. */
+  readonly resets: readonly LimitReset[];
+  /** How many of the resets ChatGPT lets the account use now. Null: not known. */
+  readonly resetsUsableNow: number | null;
   readonly status: AccountStatus;
   readonly updatedAt: number | null;
   readonly windows: readonly LimitWindow[];
@@ -99,6 +114,12 @@ export interface ModelAccounts {
   readonly modifyActive: (
     change: (current: Credential | undefined) => Promise<Credential | undefined>
   ) => Promise<Credential | undefined>;
+  /** Use a usage limit reset of the account, and read its limits again. */
+  readonly redeemReset: (
+    id: string,
+    resetId: string,
+    by: string
+  ) => Promise<void>;
   readonly remove: (id: string) => void;
   /** Start a device login, or answer the one that is open. */
   readonly startLogin: () => Promise<LoginView>;
@@ -124,13 +145,35 @@ const Usage = Schema.Struct({
       })
     )
   ),
+  rate_limit_reset_credits: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        applicable_available_count: Schema.optional(Schema.Finite),
+        available_count: Schema.optional(Schema.Finite),
+      })
+    )
+  ),
 });
 const decodeUsage = Schema.decodeUnknownSync(Usage);
+
+const Resets = Schema.Struct({
+  credits: Schema.Array(
+    Schema.Struct({
+      expires_at: Schema.optional(Schema.NullOr(Schema.String)),
+      id: Schema.String,
+      status: Schema.String,
+      title: Schema.optional(Schema.NullOr(Schema.String)),
+    })
+  ),
+});
+const decodeResets = Schema.decodeUnknownSync(Resets);
 
 interface Limits {
   readonly error: string | null;
   readonly limitReached: boolean;
   readonly plan: string | null;
+  readonly resets: readonly LimitReset[];
+  readonly resetsUsableNow: number | null;
   readonly status: AccountStatus;
   readonly updatedAt: number | null;
   readonly windows: readonly LimitWindow[];
@@ -300,27 +343,62 @@ export const accountsOf = (
       return next;
     });
 
+  /** A request to ChatGPT with the tokens of an account. */
+  const chatgpt = async (
+    id: string,
+    url: string,
+    what: string,
+    body?: Record<string, unknown>
+  ): Promise<unknown> => {
+    const credential = await fresh(id);
+    const response = await fetch(url, {
+      body: body === undefined ? null : JSON.stringify(body),
+      headers: {
+        authorization: `Bearer ${credential.access}`,
+        "chatgpt-account-id": String(credential.accountId ?? ""),
+        "content-type": "application/json",
+      },
+      method: body === undefined ? "GET" : "POST",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw new Error(
+        `ChatGPT answered ${response.status} to the request ${what}.${text === "" ? "" : ` ${text.slice(0, 300)}`}`
+      );
+    }
+    return await response.json();
+  };
+
+  const readResets = async (id: string): Promise<LimitReset[]> =>
+    decodeResets(await chatgpt(id, RESETS_URL, "for the usage limit resets"))
+      .credits.filter((credit) => credit.status === "available")
+      .map((credit) => ({
+        expiresAt:
+          credit.expires_at === null || credit.expires_at === undefined
+            ? null
+            : Date.parse(credit.expires_at),
+        id: credit.id,
+        title: credit.title ?? null,
+      }))
+      .sort(
+        (a, b) =>
+          (a.expiresAt ?? Number.POSITIVE_INFINITY) -
+          (b.expiresAt ?? Number.POSITIVE_INFINITY)
+      );
+
   const readLimits = async (id: string) => {
     try {
-      const credential = await fresh(id);
-      const response = await fetch(USAGE_URL, {
-        headers: {
-          authorization: `Bearer ${credential.access}`,
-          "chatgpt-account-id": String(credential.accountId ?? ""),
-        },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      if (!response.ok) {
-        throw new Error(
-          `ChatGPT answered ${response.status} to the request for the limits.`
-        );
-      }
-      const usage = decodeUsage(await response.json());
+      const usage = decodeUsage(await chatgpt(id, USAGE_URL, "for the limits"));
       const rate = usage.rate_limit;
+      const counts = usage.rate_limit_reset_credits;
       limits.set(id, {
         error: null,
         limitReached: rate?.limit_reached === true || rate?.allowed === false,
         plan: usage.plan_type ?? null,
+        // Ask for the list only when the account has resets.
+        resets: (counts?.available_count ?? 0) > 0 ? await readResets(id) : [],
+        resetsUsableNow: counts?.applicable_available_count ?? null,
         status: "ok",
         updatedAt: Date.now(),
         windows: [
@@ -332,6 +410,8 @@ export const accountsOf = (
       limits.set(id, {
         limitReached: false,
         plan: null,
+        resets: [],
+        resetsUsableNow: null,
         updatedAt: null,
         windows: [],
         ...limits.get(id),
@@ -485,6 +565,20 @@ export const accountsOf = (
     return shown.promise;
   };
 
+  const redeemReset = async (id: string, resetId: string, by: string) => {
+    if (!limits.get(id)?.resets.some((reset) => reset.id === resetId)) {
+      throw new Error(
+        "This reset is not available. It was used or it expired."
+      );
+    }
+    await chatgpt(id, `${RESETS_URL}/consume`, "to use the reset", {
+      credit_id: resetId,
+      redeem_request_id: crypto.randomUUID(),
+    });
+    log(`Model account: ${by} used a usage limit reset of ${nameOf(id)}`);
+    await refresh();
+  };
+
   const timer = setInterval(refreshLogged, READ_EVERY_MS);
   refreshLogged();
 
@@ -527,6 +621,7 @@ export const accountsOf = (
         return next;
       });
     },
+    redeemReset,
     remove: (id) => {
       const name = nameOf(id);
       const wasActive = activeId() === id;
@@ -553,6 +648,8 @@ export const accountsOf = (
             id: row.id,
             left: leftOf(account),
             plan: account?.plan ?? who.plan,
+            resets: account?.resets ?? [],
+            resetsUsableNow: account?.resetsUsableNow ?? null,
             status: account?.status ?? "unknown",
             updatedAt: account?.updatedAt ?? null,
             windows: account?.windows ?? [],

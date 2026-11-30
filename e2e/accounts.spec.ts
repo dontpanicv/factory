@@ -43,10 +43,15 @@ test("a person starts a ChatGPT device login, sees its code, and stops it", asyn
   expect(after.error).toBeNull();
 });
 
-test("an account that Factory does not have cannot be used or removed", async ({
+test("an account that Factory does not have cannot be used, reset or removed", async ({
   request,
 }) => {
   const factory = api(request);
+  const reset = await factory.post(
+    `${ACCOUNTS}/no-such-account/resets/RateLimitResetCredit_none`
+  );
+  expect(reset.status).toBe(404);
+  expect(reset.body.error.code).toBe("not_found");
   const used = await factory.post(`${ACCOUNTS}/no-such-account/activate`);
   expect(used.status).toBe(404);
   expect(used.body.error.code).toBe("not_found");

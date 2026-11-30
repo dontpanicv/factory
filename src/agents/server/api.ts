@@ -62,7 +62,7 @@ export const agentsRoute = (parts: {
  * the Codex CLI of this computer has a login (the agents use it without an account).
  * `POST /accounts/login` starts a device login and `DELETE /accounts/login` stops it.
  * `POST /accounts/<id>/activate` makes an account the active one and `DELETE /accounts/<id>`
- * removes one.
+ * removes one. `POST /accounts/<id>/resets/<reset>` uses a usage limit reset of an account.
  */
 const loginAnswer = async (accounts: ModelAccounts, method: string) => {
   if (method === "POST") {
@@ -78,7 +78,7 @@ const loginAnswer = async (accounts: ModelAccounts, method: string) => {
 export const accountsRoute =
   (accounts: ModelAccounts): Route =>
   async ({ by, method, path }) => {
-    const [id, action] = path;
+    const [id, action, resetId] = path;
     if (id === undefined) {
       return method === "GET"
         ? json({
@@ -95,6 +95,10 @@ export const accountsRoute =
     }
     if (action === "activate" && method === "POST") {
       accounts.activate(id, by);
+      return json({ ok: true });
+    }
+    if (action === "resets" && resetId !== undefined && method === "POST") {
+      await accounts.redeemReset(id, resetId, by);
       return json({ ok: true });
     }
     if (action === undefined && method === "DELETE") {

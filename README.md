@@ -51,7 +51,8 @@ e2e/               end-to-end tests of the REST API (Playwright Test)
   `GET /api/factory/runs` and `/runs/<id>` are the runs and their logs, `POST /runs/<id>/stop` stops one, and
   `GET /api/factory/flow?days=30` is the flow. `GET /api/factory/accounts` is the ChatGPT accounts with their
   limits; `POST /accounts/login` starts a device login (`DELETE` stops it), `POST /accounts/<id>/activate` makes an
-  account the active one, and `DELETE /accounts/<id>` removes one.
+  account the active one, `POST /accounts/<id>/resets/<reset>` uses a usage limit reset of the account, and
+  `DELETE /accounts/<id>` removes one.
 - `GET /api/session`: the signed-in person, or 401 with the sign-in mode.
 - `/api/auth/*`: Better Auth. `GET /login/google` starts the Google sign-in.
 
@@ -130,7 +131,8 @@ does, and what its sandbox gets.
 ChatGPT subscriptions are **Model accounts** (Setup): a person adds an account with a device login (open the
 OpenAI page, enter the code). Factory keeps the tokens sealed in the database, renews them, and reads the limits of
 each account every minute. The `openai-codex` models use the active account. Factory keeps it until less than 25%
-of one of its limits is left, and then uses the next account in the list with at least 25% left. Without an
+of one of its limits is left, and then uses the next account in the list with at least 25% left. When an account
+has usage limit resets, Setup shows them with their expiry; a person confirms, and Factory uses one. Without an
 account, ChatGPT uses the login of the Codex CLI of this computer (`codex login`, `$CODEX_HOME/auth.json`). Other
 subscriptions use Pi's login of this computer (`pi`, then `/login`).
 

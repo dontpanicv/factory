@@ -21,6 +21,12 @@ interface LimitWindow {
   readonly usedPercent: number;
 }
 
+interface LimitReset {
+  readonly expiresAt: number | null;
+  readonly id: string;
+  readonly title: string | null;
+}
+
 interface Account {
   readonly active: boolean;
   readonly email: string | null;
@@ -28,6 +34,8 @@ interface Account {
   readonly id: string;
   readonly left: number | null;
   readonly plan: string | null;
+  readonly resets: readonly LimitReset[];
+  readonly resetsUsableNow: number | null;
   readonly status: "error" | "ok" | "unknown";
   readonly updatedAt: number | null;
   readonly windows: readonly LimitWindow[];
@@ -64,10 +72,16 @@ const windowName = (window: LimitWindow) =>
     ? "Limit"
     : (WINDOW_NAMES[window.minutes] ?? `${window.minutes}-minute limit`);
 
+const dateOf = (at: number) =>
+  new Date(at).toLocaleString("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
 const resets = (window: LimitWindow) =>
   window.resetsAt === null
     ? "Reset time not known"
-    : `Resets ${new Date(window.resetsAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`;
+    : `Resets ${dateOf(window.resetsAt)}`;
 
 const Meter = (props: { readonly window: LimitWindow }) => {
   const used = Math.max(0, Math.min(FULL_PERCENT, props.window.usedPercent));
@@ -93,6 +107,83 @@ const Meter = (props: { readonly window: LimitWindow }) => {
   );
 };
 
+/** The usage limit resets of an account. A person confirms before Factory uses one. */
+const Resets = (props: {
+  readonly account: Account;
+  readonly onUse: (accountId: string, resetId: string) => Promise<void>;
+}) => {
+  const { account } = props;
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [using, setUsing] = useState(false);
+  if (account.resets.length === 0) {
+    return null;
+  }
+  const use = async () => {
+    if (confirming === null) {
+      return;
+    }
+    setUsing(true);
+    await props.onUse(account.id, confirming);
+    setUsing(false);
+    setConfirming(null);
+  };
+  const ask = (event: MouseEvent) =>
+    setConfirming((event.currentTarget as HTMLButtonElement).value);
+  const cancel = () => setConfirming(null);
+  return (
+    <div class="stack--sm">
+      <span class="label">{`Usage limit resets: ${account.resets.length}`}</span>
+      {account.resetsUsableNow === 0 ? (
+        <span class="hint">
+          ChatGPT does not let this account use a reset now.
+        </span>
+      ) : null}
+      {account.resets.map((reset) => (
+        <div class="row" key={reset.id}>
+          <span class="small">{reset.title ?? "Reset"}</span>
+          <span class="hint">
+            {reset.expiresAt === null
+              ? "Expiry not known"
+              : `Expires ${dateOf(reset.expiresAt)}`}
+          </span>
+          <span class="spacer" />
+          {confirming === reset.id ? (
+            <>
+              <span class="small">Use this reset? You cannot undo it.</span>
+              <button
+                class="button button--small button--primary"
+                disabled={using}
+                onClick={use}
+                type="button"
+              >
+                {using ? "Resetting…" : "Yes, use reset"}
+              </button>
+              <button
+                class="button button--small button--secondary"
+                disabled={using}
+                onClick={cancel}
+                type="button"
+              >
+                No
+              </button>
+            </>
+          ) : (
+            <button
+              class="button button--small button--secondary"
+              disabled={confirming !== null}
+              onClick={ask}
+              type="button"
+              value={reset.id}
+            >
+              Use reset
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+};
+
 const State = (props: { readonly account: Account }) => {
   const { account } = props;
   if (account.active) {
@@ -113,6 +204,7 @@ const AccountRow = (props: {
   readonly now: number;
   readonly onActivate: (event: MouseEvent) => void;
   readonly onRemove: (event: MouseEvent) => void;
+  readonly onUseReset: (accountId: string, resetId: string) => Promise<void>;
 }) => {
   const { account } = props;
   return (
@@ -141,6 +233,7 @@ const AccountRow = (props: {
               <Meter key={window.minutes} window={window} />
             ))
           )}
+          <Resets account={account} onUse={props.onUseReset} />
           {account.error === null ? null : (
             <div class="notice notice--bad small">{account.error}</div>
           )}
@@ -302,6 +395,12 @@ export const ModelAccounts = (props: {
     const { value } = event.currentTarget as HTMLButtonElement;
     return act(() => del(`${ACCOUNTS}/${encodeURIComponent(value)}`));
   };
+  const useReset = (accountId: string, resetId: string) =>
+    act(() =>
+      post(
+        `${ACCOUNTS}/${encodeURIComponent(accountId)}/resets/${encodeURIComponent(resetId)}`
+      )
+    );
   if (data === null) {
     return <p class="empty">{error ?? "Loading…"}</p>;
   }
@@ -325,6 +424,7 @@ export const ModelAccounts = (props: {
                     now={now}
                     onActivate={activate}
                     onRemove={remove}
+                    onUseReset={useReset}
                   />
                 ))}
               </tbody>
