@@ -61,7 +61,13 @@ const localAuth = (name: string): AuthShape => ({
   mode: "local",
 });
 
-const googleAuth = (settings: AuthSettings, baseUrl: string, file: string) =>
+const googleAuth = (
+  settings: AuthSettings,
+  baseUrl: string,
+  file: string,
+  /** The previews of the sandboxes are one level below the host of Factory: they need the session too. */
+  previews: boolean
+) =>
   Effect.gen(function* () {
     const groups = yield* makeGroupAccess(settings);
     const domain = settings.workspaceDomain;
@@ -90,6 +96,7 @@ const googleAuth = (settings: AuthSettings, baseUrl: string, file: string) =>
         );
 
     const auth = betterAuth({
+      advanced: { crossSubDomainCookies: { enabled: previews } },
       appName: "Factory",
       baseURL: baseUrl,
       database,
@@ -160,7 +167,8 @@ export const AuthLive = Layer.effect(
       ? yield* googleAuth(
           settings.auth.value,
           settings.baseUrl,
-          databaseFile(settings)
+          databaseFile(settings),
+          Option.isSome(settings.preview)
         )
       : localAuth(settings.localUser);
   })

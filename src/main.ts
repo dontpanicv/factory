@@ -4,6 +4,7 @@ import { HttpRouter } from "effect/http";
 import spa from "./app/client/index.html";
 import { FactoryLive } from "./app/server/factory.ts";
 import { migrations } from "./app/server/migrations.ts";
+import { PreviewLive } from "./app/server/preview.ts";
 import { Routes } from "./app/server/routes.ts";
 import { BoardLive } from "./board/server/board.ts";
 import { AuthLive } from "./identity/server/auth.ts";
@@ -53,7 +54,7 @@ const HttpLive = Layer.unwrap(
   })
 );
 
-HttpLive.pipe(
+Layer.mergeAll(HttpLive, PreviewLive).pipe(
   Layer.provide(FactoryLive),
   Layer.provideMerge(BoardLive),
   Layer.provideMerge(AuthLive),

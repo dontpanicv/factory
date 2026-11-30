@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { accountsOf } from "../../agents/server/accounts.ts";
 import { agentsOf } from "../../agents/server/agents.ts";
@@ -29,6 +29,8 @@ export class Factory extends Context.Service<Factory, FactoryParts>()(
   "factory/Factory"
 ) {}
 
+const INSTANCE_LENGTH = 6;
+
 export const FactoryLive = Layer.effect(
   Factory,
   Effect.gen(function* () {
@@ -56,7 +58,16 @@ export const FactoryLive = Layer.effect(
       skills: skillsOf(db),
     };
     const models = makeModels({ accounts, secret: secrets.value });
-    const provider = docker();
+    // The boxes of this Factory: one data directory, one Factory.
+    const provider = docker(
+      new Bun.CryptoHasher("sha256")
+        .update(settings.dataDir)
+        .digest("hex")
+        .slice(0, INSTANCE_LENGTH)
+    );
+    const preview = Option.getOrNull(
+      Option.map(settings.preview, (one) => one.url)
+    );
     const runner = yield* Effect.acquireRelease(
       Effect.promise(() =>
         startRunner({
@@ -64,12 +75,21 @@ export const FactoryLive = Layer.effect(
           file: join(settings.dataDir, "agents.sqlite"),
           log,
           models,
+          preview,
           provider,
           stores,
         })
       ),
       (started) => Effect.promise(() => started.close())
     );
-    return { ...stores, accounts, board: board.team, models, provider, runner };
+    return {
+      ...stores,
+      accounts,
+      board: board.team,
+      models,
+      preview,
+      provider,
+      runner,
+    };
   })
 );

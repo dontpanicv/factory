@@ -8,6 +8,7 @@ import { defineConfig } from "@playwright/test";
  */
 
 const PORT = 4411;
+const PREVIEW_PORT = 4412;
 const DATA_DIR = "e2e/.data";
 const external = process.env.FACTORY_E2E_URL;
 const baseURL = external ?? `http://localhost:${PORT}`;
@@ -31,6 +32,7 @@ export default defineConfig({
           command: "bun src/main.ts",
           env: {
             FACTORY_DATA_DIR: DATA_DIR,
+            FACTORY_PREVIEW_PORT: String(PREVIEW_PORT),
             FACTORY_URL: baseURL,
             PORT: String(PORT),
           },

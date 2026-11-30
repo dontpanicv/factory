@@ -36,6 +36,8 @@ export interface FactoryParts extends Stores {
   readonly accounts: ModelAccounts;
   readonly board: Board;
   readonly models: Models;
+  /** Where a browser opens a port of a task's sandbox, with `{task}` and `{port}`. Null: no preview. */
+  readonly preview: string | null;
   readonly provider: SandboxProvider;
   readonly runner: Runner;
 }
@@ -62,6 +64,7 @@ const overview =
       models: (await models.getAvailable()).map(
         (model) => `${model.provider}/${model.id}`
       ),
+      preview: parts.preview,
       projects: projects.list(),
       resources: await resourceStates(parts),
       sandbox: provider.kind,

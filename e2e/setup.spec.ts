@@ -17,6 +17,7 @@ test("the overview has each kind of definition", async ({ request }) => {
     "channels",
     "image",
     "models",
+    "preview",
     "projects",
     "resources",
     "sandbox",

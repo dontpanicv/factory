@@ -7,6 +7,7 @@ import {
   channel,
   ended,
   FACTORY,
+  previewOf,
   runsOf,
   task,
   taskOf,
@@ -28,6 +29,7 @@ const secret = `E2E_WORD_${Date.now()}`;
 const cache = unique("e2e-cache");
 const project = unique("e2e-repo");
 const skill = unique("e2e-skill");
+const HTTP = /^http/;
 
 test.beforeAll(async ({ request }) => {
   const factory = api(request);
@@ -219,6 +221,58 @@ test("an agent gives its task to a person, and goes on when the person answers",
   const done = await taskOf(factory, id);
   expect(done.task.state).toBe("completed");
   expect(done.task.result?.toLowerCase()).toContain("green");
+});
+
+test("a person opens a port of the agent's sandbox while the task waits, and the next run has the same sandbox", async ({
+  request,
+}) => {
+  const factory = api(request);
+  const word = unique("page");
+  const id = await task(
+    factory,
+    inbox,
+    [
+      "Serve a page",
+      "Write this file to /tmp/serve.ts with the write tool:",
+      "```ts",
+      `Bun.serve({ port: 8080, fetch: (request, server) => server.upgrade(request) ? undefined : new Response("${word} " + new URL(request.url).pathname), websocket: { message: (socket, message) => socket.send("echo " + message) } });`,
+      "```",
+      "Then run this with bash: cd /tmp && (nohup setsid bun serve.ts > /tmp/serve.log 2>&1 < /dev/null &) && sleep 2 && curl -s localhost:8080/up",
+      "Then call task_block with the question: Is the page right? When the task comes back to you, run `curl -s localhost:8080/again` with bash and answer with its output in the first line.",
+    ].join("\n")
+  );
+  const first = await ended(factory, id);
+  expect(first.state, first.note ?? "").toBe("blocked");
+  const page = await previewOf(factory, id, 8080);
+  const answer = await request.get(`${page}/look`);
+  expect(answer.status()).toBe(200);
+  expect(await answer.text()).toBe(`${word} /look`);
+  // The hot reload of a development server goes through a WebSocket.
+  const echo = await new Promise<string>((resolve, reject) => {
+    const socket = new WebSocket(`${page.replace(HTTP, "ws")}/socket`);
+    socket.addEventListener("open", () => socket.send("hello"));
+    socket.addEventListener("message", (event) => {
+      resolve(String(event.data));
+      socket.close();
+    });
+    socket.addEventListener("error", () =>
+      reject(new Error("The WebSocket of the preview failed."))
+    );
+  });
+  expect(echo).toBe("echo hello");
+  const nothing = await request.get(await previewOf(factory, id, 8081));
+  expect(nothing.status()).toBe(502);
+  await factory.post(`${BOARD}/messages`, { re: id, text: "Yes." });
+  await factory.post(`${BOARD}/tasks/${id}/unblock`);
+  const second = await ended(factory, id, 2);
+  expect(second.state, second.note ?? "").toBe("done");
+  expect((await taskOf(factory, id)).task.result).toContain(`${word} /again`);
+  // The task is complete: its sandbox goes.
+  await expect
+    .poll(async () => (await request.get(`${page}/look`)).status(), {
+      timeout: 60_000,
+    })
+    .toBe(404);
 });
 
 test("an agent says that a task cannot be done", async ({ request }) => {

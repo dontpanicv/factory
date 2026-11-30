@@ -157,6 +157,8 @@ export const prepare = async (input: {
   readonly agent: Agent;
   readonly board: Board;
   readonly env: ExecutionEnv;
+  /** Where a browser opens a port of the box, with `{port}`. */
+  readonly preview: string | null;
   readonly stores: Stores;
   readonly workspace: string;
 }) => {
@@ -202,6 +204,7 @@ export const prepare = async (input: {
     channels,
     contexts,
     cwd,
+    preview: input.preview,
     projects,
     resources: agent.resources.flatMap(
       (name) => stores.resources.get(name) ?? []

@@ -149,6 +149,8 @@ export const instructionsOf = (input: {
   }[];
   /** The working directory of the tools. */
   readonly cwd: string;
+  /** Where a browser opens a port of the sandbox, with `{port}`. */
+  readonly preview: string | null;
   readonly projects: readonly Project[];
   readonly resources: readonly Resource[];
   readonly skills: readonly SkillHead[];
@@ -168,7 +170,12 @@ export const instructionsOf = (input: {
       : ["", "# Your instructions", input.agent.instructions.trim()]),
     ...section("How you work in the factory", [
       "- The first message is your task with its thread. Your instructions above say what your role does with a task.",
-      "- Your tools (read, write, edit, bash) run in a sandbox, a container that is yours for this task. The sandbox is removed when you finish: push or report all that must stay.",
+      "- Your tools (read, write, edit, bash) run in a sandbox, a container that is yours for this task. While the task waits for a person (task_block), the sandbox stays with its files and its processes. It is removed when the task is complete or failed: push or report all that must stay.",
+      ...(input.preview === null
+        ? []
+        : [
+            `- A person can open a port of your sandbox in a browser, signed in to Factory: ${input.preview} (for port 8080: ${input.preview.replace("{port}", "8080")}). A server must listen on 0.0.0.0 or on all addresses to be reached. To let a person look at your work, start the server in the background (nohup setsid), give the address, and call task_block.`,
+          ]),
       "- Before you say that a change is done, check it: run the tests and the checks that the repository has, when the sandbox can run them. Say what you did not check.",
       "- Your last answer is posted to the thread of the task, and the task is then complete. Its first line is the result of the task on the board: make that line the conclusion. Then say in a few lines what you did, what you found, and where the result is (a branch, a pull request, a task).",
       "- People read the board. Use board_reply only for something that a person must know before you finish.",

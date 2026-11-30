@@ -118,8 +118,14 @@ how the run ended, the time and the steps. **Settings** (`?tab=settings`) is the
 - **Durable.** A run continues after a restart of Factory, in the same sandbox. A tool call that the restart cut
   off is not run again: the model sees that it was interrupted, and decides. After a stop that is longer than
   the lease of a task (3 minutes), the task goes back to the board and an agent takes it again.
-- **Given back.** When a person answers a task that an agent gave to them, the agent goes on in the same
-  conversation, in a new sandbox.
+- **Given back.** While a task waits for a person, its sandbox stays, with its files and its processes. When the
+  person answers, the agent goes on in the same conversation and the same sandbox. The sandbox goes when the task
+  is complete, failed or canceled.
+- **Preview.** With `FACTORY_PREVIEW_PORT`, a person who is signed in to Factory opens port P of the sandbox of
+  task T at `T-P.<host of Factory>` (task 163, port 8080: `https://163-8080.factory.example.com`), with
+  WebSockets for hot reload. The agent's instructions have the address. The Factory session never reaches the
+  sandbox. For Pipes (`PIPES_DEV_LOGIN=true`), the login of Pipes signs in the person of Factory through
+  `/api/auth/dev-login`.
 - **Audit.** A task's pane shows its runs. A run's page shows each step in one line: what the agent said, each
   tool call, and the output of a call when you open it. The tabs of the log show all steps, only what the agent
   said, or only the steps that failed.
@@ -176,3 +182,8 @@ credentials. `FACTORY_E2E_URL=<url> bun run test` runs them against an instance 
 
 For Google sign-in, set the Google values in `.env` and serve Factory on a host name that Google accepts as a
 redirect (not `*.localhost`), with `FACTORY_URL` set to it.
+
+For the preview, set `FACTORY_PREVIEW_PORT`, and send `*.<host of FACTORY_URL>` to that port on 127.0.0.1 (a
+wildcard DNS record and a wildcard site of the reverse proxy). With Google sign-in, the session cookie is then
+valid for the subdomains too, and people sign in again one time. Factory reaches a box by its OrbStack host
+name (`<container>.orb.local`), or by its container IP on Linux.

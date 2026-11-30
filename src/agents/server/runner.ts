@@ -50,7 +50,7 @@ const RESULT_MAX = 200;
 const LIVE_MAX = 1000;
 /** What an agent reads first when a task that it gave to a person comes back to it. */
 const CONTINUED =
-  "The task continues: a person gave it back to you. Your sandbox is new: the repositories are fresh checkouts, and files that you did not push are gone. This is the task with its thread as it is now.";
+  "The task continues: a person gave it back to you. Your sandbox is the one that you had, with its files and its processes, unless Factory removed it: then it is new, with fresh checkouts. This is the task with its thread as it is now.";
 /** Why a run ended without an answer, for a person. */
 const WHY: Record<string, string> = {
   interrupted:
@@ -63,8 +63,20 @@ const WHY: Record<string, string> = {
 };
 /** The states of a run after which the same agent goes on in the same conversation. */
 const GIVEN_BACK: readonly RunState[] = ["blocked", "stopped"];
+const LIVE: readonly RunState[] = ["starting", "running"];
+/** The task states in which the box of a run that was given back stays: a person has the task, or gave it back. */
+const KEEP: readonly string[] = ["blocked", "ready"];
+
+/**
+ * The box of an agent's work on a task: a run that continues the task gets the same box. The id has
+ * the agent, because a box has the secrets of its agent.
+ */
+const boxOf = (run: { readonly agent: string; readonly taskId: string }) =>
+  `${run.taskId}-${run.agent}`;
 
 export interface Runner {
+  /** The address of the box of the task's newest run, while it runs. */
+  readonly address: (taskId: string) => Promise<string | null>;
   readonly close: () => Promise<void>;
   /** The next time of each schedule: `agent|index` to epoch milliseconds. */
   readonly nextRuns: () => Record<string, number>;
@@ -110,6 +122,8 @@ export const startRunner = async (options: {
   readonly file: string | null;
   readonly log?: (message: string) => void;
   readonly models: Models;
+  /** The address of a port of a task's box for a browser, with `{task}` and `{port}`. Null: no preview. */
+  readonly preview: string | null;
   readonly provider: SandboxProvider;
   readonly stores: Stores;
 }): Promise<Runner> => {
@@ -174,7 +188,8 @@ export const startRunner = async (options: {
           (name) => projects.get(name)?.tokenSecret || []
         ),
       ]),
-      id: run.id,
+      // shortcut: a box that stays keeps the secrets and networks of its start; a changed agent gets them in a new box.
+      id: boxOf(run),
       image: agent.image,
       resources: resources.map((resource) => resource.name),
     });
@@ -216,6 +231,7 @@ export const startRunner = async (options: {
       agent,
       board,
       env,
+      preview: options.preview?.replace("{task}", run.taskId) ?? null,
       stores,
       workspace: env.cwd,
     });
@@ -425,12 +441,8 @@ export const startRunner = async (options: {
         contexts.delete(entry.conversation.id);
         envs.delete(entry.conversation.id);
       }
+      // The next tick removes the box, unless the task waits for a person.
       entry.connection?.close();
-      try {
-        await provider.stop(run.id);
-      } catch {
-        // The start of the runner removes a box that stays.
-      }
       live.delete(run.id);
       finished();
       tick();
@@ -567,6 +579,40 @@ export const startRunner = async (options: {
     );
   };
 
+  const taskState = async (taskId: string) => {
+    try {
+      return (await board.thread(taskId, { limit: 1 })).message.task?.state;
+    } catch {
+      // The thread is gone: nothing waits for the box.
+      return null;
+    }
+  };
+
+  /** Remove the boxes that no run needs: a box stays while its run works, and while its task waits for a person. */
+  const sweep = async () => {
+    const boxes = await provider.boxes();
+    await Promise.all(
+      boxes.map(async (id) => {
+        const dash = id.indexOf("-");
+        const [last] =
+          dash < 0
+            ? []
+            : runs.list(
+                { agent: id.slice(dash + 1), task: id.slice(0, dash) },
+                1
+              );
+        const needed =
+          last !== undefined &&
+          (LIVE.includes(last.state) ||
+            (GIVEN_BACK.includes(last.state) &&
+              KEEP.includes((await taskState(last.taskId)) ?? "")));
+        if (!needed) {
+          await provider.stop(id);
+        }
+      })
+    );
+  };
+
   let ticking = false;
   let again = false;
   const tick = async () => {
@@ -581,6 +627,8 @@ export const startRunner = async (options: {
         // biome-ignore lint/performance/noAwaitInLoops: one round at a time; a round that was asked for meanwhile follows.
         await fireSchedules();
         await assign();
+        // After assign: a run that continues a task has its box again.
+        await sweep();
       } while (again);
     } catch (error) {
       log(`tick: ${error}`);
@@ -589,14 +637,8 @@ export const startRunner = async (options: {
     }
   };
 
-  // Continue the runs that the last process cut off, and remove the boxes of runs that are over.
+  // Continue the runs that the last process cut off. The first tick removes the boxes that no run needs.
   const cutOff = runs.list({ live: true }, LIVE_MAX);
-  const boxes = await provider.boxes().catch(() => []);
-  await Promise.all(
-    boxes
-      .filter((id) => !cutOff.some((run) => run.id === id))
-      .map((id) => provider.stop(id).catch(() => undefined))
-  );
   for (const run of cutOff) {
     launch(run);
   }
@@ -616,6 +658,10 @@ export const startRunner = async (options: {
   await tick();
 
   return {
+    address: async (taskId) => {
+      const [last] = runs.list({ task: taskId }, 1);
+      return last === undefined ? null : await provider.address(boxOf(last));
+    },
     close: async () => {
       events.abort();
       clearInterval(timer);

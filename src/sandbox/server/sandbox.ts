@@ -42,6 +42,8 @@ export interface ResourceSpec {
 }
 
 export interface SandboxProvider {
+  /** The host of a box that runs, where this process reaches its ports. Null when it does not run. */
+  readonly address: (id: string) => Promise<string | null>;
   /** The ids of the boxes that exist. */
   readonly boxes: () => Promise<string[]>;
   readonly kind: string;
@@ -73,7 +75,6 @@ CMD ["sleep", "infinity"]
 `;
 
 const DAEMON_PATH = "/usr/local/bin/pi-env";
-const BOX = "factory-box-";
 const RESOURCE = "factory-res-";
 
 const run = async (
@@ -164,141 +165,171 @@ const deployDaemon = async (container: string) => {
 /**
  * Boxes and shared resources as Docker containers on this computer. Each shared resource has its
  * own network, and a box joins only the networks of the resources that its agent can use.
+ * `instance` names the Factory whose boxes these are: Factories that share a Docker do not touch
+ * each other's boxes.
  */
-export const docker = (): SandboxProvider => ({
-  boxes: async () => {
-    const names = await must([
-      "ps",
-      "-a",
-      "--filter",
-      "label=factory=box",
-      "--format",
-      "{{.Names}}",
-    ]);
-    return names === ""
-      ? []
-      : names.split("\n").map((name) => name.slice(BOX.length));
-  },
-  kind: "docker",
-  resourceDown: async (spec) => {
-    const network = `${RESOURCE}${spec.name}`;
-    await (spec.container === ""
-      ? run(["rm", "-f", network])
-      : run(["network", "disconnect", network, spec.container]));
-    // The network goes too, when no box is on it.
-    await run(["network", "rm", network]);
-  },
-  resourceStates: async (specs) => {
-    const states = await Promise.all(
-      specs.map(async (spec) => {
-        const network = `${RESOURCE}${spec.name}`;
-        if (spec.container === "") {
-          return [spec.name, (await state(network)) ?? "stopped"] as const;
-        }
-        // A container of someone else: sandboxes reach it only while it is on the resource's network.
+export const docker = (instance: string): SandboxProvider => {
+  // Short: with an OrbStack host name, the container name is one DNS label (63 characters at most).
+  const BOX = `fbox-${instance}-`;
+  const LABEL = `factory.instance=${instance}`;
+  // OrbStack gives each container a host name on macOS, and does not route the container IPs of Docker.
+  const orbstack = run(["info", "--format", "{{.OperatingSystem}}"])
+    .then((info) => info.stdout === "OrbStack")
+    .catch(() => false);
+  return {
+    // shortcut: other engines need a route to the container IPs (Linux has one; Docker Desktop does not). Publish ports there.
+    address: async (id) => {
+      const container = `${BOX}${id}`;
+      const found = await run([
+        "inspect",
+        "--format",
+        "{{if .State.Running}}{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}{{end}}",
+        container,
+      ]);
+      const ip = found.code === 0 ? found.stdout.split(" ")[0] : undefined;
+      if (ip === undefined || ip === "") {
+        return null;
+      }
+      return (await orbstack) ? `${container}.orb.local` : ip;
+    },
+    boxes: async () => {
+      const names = await must([
+        "ps",
+        "-a",
+        "--filter",
+        `label=${LABEL}`,
+        "--format",
+        "{{.Names}}",
+      ]);
+      return names === ""
+        ? []
+        : names.split("\n").map((name) => name.slice(BOX.length));
+    },
+    kind: "docker",
+    resourceDown: async (spec) => {
+      const network = `${RESOURCE}${spec.name}`;
+      await (spec.container === ""
+        ? run(["rm", "-f", network])
+        : run(["network", "disconnect", network, spec.container]));
+      // The network goes too, when no box is on it.
+      await run(["network", "rm", network]);
+    },
+    resourceStates: async (specs) => {
+      const states = await Promise.all(
+        specs.map(async (spec) => {
+          const network = `${RESOURCE}${spec.name}`;
+          if (spec.container === "") {
+            return [spec.name, (await state(network)) ?? "stopped"] as const;
+          }
+          // A container of someone else: sandboxes reach it only while it is on the resource's network.
+          const joined = await run([
+            "inspect",
+            "--format",
+            `{{if index .NetworkSettings.Networks "${network}"}}{{.State.Status}}{{end}}`,
+            spec.container,
+          ]);
+          return [
+            spec.name,
+            joined.stdout === "" ? "stopped" : joined.stdout,
+          ] as const;
+        })
+      );
+      return Object.fromEntries(states);
+    },
+    resourceUp: async (spec) => {
+      const container = `${RESOURCE}${spec.name}`;
+      await ensureNetwork(container);
+      if (spec.container !== "") {
         const joined = await run([
-          "inspect",
-          "--format",
-          `{{if index .NetworkSettings.Networks "${network}"}}{{.State.Status}}{{end}}`,
+          "network",
+          "connect",
+          "--alias",
+          spec.name,
+          container,
           spec.container,
         ]);
-        return [
-          spec.name,
-          joined.stdout === "" ? "stopped" : joined.stdout,
-        ] as const;
-      })
-    );
-    return Object.fromEntries(states);
-  },
-  resourceUp: async (spec) => {
-    const container = `${RESOURCE}${spec.name}`;
-    await ensureNetwork(container);
-    if (spec.container !== "") {
-      const joined = await run([
-        "network",
-        "connect",
-        "--alias",
-        spec.name,
-        container,
-        spec.container,
-      ]);
-      if (joined.code !== 0 && !joined.stderr.includes("already exists")) {
-        throw new Error(`docker network connect: ${joined.stderr}`);
+        if (joined.code !== 0 && !joined.stderr.includes("already exists")) {
+          throw new Error(`docker network connect: ${joined.stderr}`);
+        }
+        return;
       }
-      return;
-    }
-    const now = await state(container);
-    if (now === "running") {
-      return;
-    }
-    if (now !== null) {
-      await must(["start", container]);
-      return;
-    }
-    await must(
-      [
-        "run",
-        "-d",
-        "--name",
-        container,
-        "--label",
-        "factory=resource",
-        "--network",
-        container,
-        "--network-alias",
-        spec.name,
-        "--restart",
-        "unless-stopped",
-        ...envFlags(spec.env),
-        spec.image,
-        ...(spec.command.trim() === "" ? [] : ["sh", "-c", spec.command]),
-      ],
-      { env: spec.env }
-    );
-  },
-  start: async (spec) => {
-    const container = `${BOX}${spec.id}`;
-    const now = await state(container);
-    if (now === null) {
-      const image = spec.image === "" ? DEFAULT_IMAGE : spec.image;
-      await ensureImage(image);
-      const [first, ...rest] = spec.resources.map(
-        (name) => `${RESOURCE}${name}`
-      );
+      const now = await state(container);
+      if (now === "running") {
+        return;
+      }
+      if (now !== null) {
+        await must(["start", container]);
+        return;
+      }
       await must(
         [
           "run",
           "-d",
-          "--init",
           "--name",
           container,
           "--label",
-          "factory=box",
-          // Docker makes the directory when the image has none.
-          "--workdir",
-          "/workspace",
-          ...(first === undefined ? [] : ["--network", first]),
+          "factory=resource",
+          "--network",
+          container,
+          "--network-alias",
+          spec.name,
+          "--restart",
+          "unless-stopped",
           ...envFlags(spec.env),
-          image,
-          "sleep",
-          "infinity",
+          spec.image,
+          ...(spec.command.trim() === "" ? [] : ["sh", "-c", spec.command]),
         ],
         { env: spec.env }
       );
-      await Promise.all(
-        rest.map((network) => must(["network", "connect", network, container]))
-      );
-    } else if (now !== "running") {
-      await must(["start", container]);
-    }
-    await deployDaemon(container);
-    return {
-      daemon: ["docker", "exec", "-i", container, DAEMON_PATH],
-      id: spec.id,
-      workspace: "/workspace",
-    };
-  },
-  stop: async (id) => {
-    await run(["rm", "-f", `${BOX}${id}`]);
-  },
-});
+    },
+    start: async (spec) => {
+      const container = `${BOX}${spec.id}`;
+      const now = await state(container);
+      if (now === null) {
+        const image = spec.image === "" ? DEFAULT_IMAGE : spec.image;
+        await ensureImage(image);
+        const [first, ...rest] = spec.resources.map(
+          (name) => `${RESOURCE}${name}`
+        );
+        await must(
+          [
+            "run",
+            "-d",
+            "--init",
+            "--name",
+            container,
+            "--label",
+            "factory=box",
+            "--label",
+            LABEL,
+            // Docker makes the directory when the image has none.
+            "--workdir",
+            "/workspace",
+            ...(first === undefined ? [] : ["--network", first]),
+            ...envFlags(spec.env),
+            image,
+            "sleep",
+            "infinity",
+          ],
+          { env: spec.env }
+        );
+        await Promise.all(
+          rest.map((network) =>
+            must(["network", "connect", network, container])
+          )
+        );
+      } else if (now !== "running") {
+        await must(["start", container]);
+      }
+      await deployDaemon(container);
+      return {
+        daemon: ["docker", "exec", "-i", container, DAEMON_PATH],
+        id: spec.id,
+        workspace: "/workspace",
+      };
+    },
+    stop: async (id) => {
+      await run(["rm", "-f", `${BOX}${id}`]);
+    },
+  };
+};

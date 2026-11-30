@@ -20,6 +20,14 @@ export interface SettingsShape {
   /** The user name that the UI shows in local mode. */
   readonly localUser: string;
   readonly port: number;
+  /**
+   * The preview of the sandboxes: a proxy on `port` that serves port P of the sandbox of task T at
+   * `url` with `{task}` and `{port}` filled in (`https://T-P.<host of baseUrl>`). None: no preview.
+   */
+  readonly preview: Option.Option<{
+    readonly port: number;
+    readonly url: string;
+  }>;
 }
 
 export class Settings extends Context.Service<Settings, SettingsShape>()(
@@ -41,7 +49,18 @@ const settingsConfig = Config.all({
   googleClientId: optionalString("GOOGLE_CLIENT_ID"),
   port: Config.Port("PORT").pipe(Config.withDefault(DEFAULT_PORT)),
   portlessUrl: optionalString("PORTLESS_URL"),
+  previewPort: Config.option(Config.Port("FACTORY_PREVIEW_PORT")),
 });
+
+/**
+ * The address of the previews: one level below the host of the UI. When the UI has its own port, the
+ * previews have the preview port: nothing is in front of Factory. Without a port, a reverse proxy
+ * sends `*.<host>` to the preview port.
+ */
+const previewUrl = (baseUrl: string, port: number) => {
+  const url = new URL(baseUrl);
+  return `${url.protocol}//{task}-{port}.${url.hostname}${url.port === "" ? "" : `:${port}`}`;
+};
 
 /** Google sign-in needs all of these when GOOGLE_CLIENT_ID is set. */
 const googleConfig = (googleClientId: string) =>
@@ -58,17 +77,22 @@ export const SettingsLive = Layer.effect(
   Settings,
   Effect.gen(function* () {
     const raw = yield* settingsConfig;
+    const baseUrl = Option.getOrElse(
+      Option.orElse(raw.factoryUrl, () => raw.portlessUrl),
+      () => `http://localhost:${raw.port}`
+    ).replace(TRAILING_SLASH, "");
     return {
       auth: Option.isSome(raw.googleClientId)
         ? Option.some(yield* googleConfig(raw.googleClientId.value))
         : Option.none(),
-      baseUrl: Option.getOrElse(
-        Option.orElse(raw.factoryUrl, () => raw.portlessUrl),
-        () => `http://localhost:${raw.port}`
-      ).replace(TRAILING_SLASH, ""),
+      baseUrl,
       dataDir: resolve(raw.dataDir),
       localUser: `${userInfo().username} (this computer)`,
       port: raw.port,
+      preview: Option.map(raw.previewPort, (port) => ({
+        port,
+        url: previewUrl(baseUrl, port),
+      })),
     };
   })
 );

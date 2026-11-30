@@ -173,3 +173,14 @@ export const agent = async (
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
   return saved.body;
 };
+
+/** Where a browser opens a port of a task's sandbox, from the overview. */
+export const previewOf = async (factory: Api, taskId: string, port: number) => {
+  const { preview } = (await factory.get(FACTORY)).body as {
+    preview: string | null;
+  };
+  expect(preview, "The instance needs FACTORY_PREVIEW_PORT.").not.toBeNull();
+  return (preview as string)
+    .replace("{task}", taskId)
+    .replace("{port}", String(port));
+};
