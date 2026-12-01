@@ -24,7 +24,7 @@ Factory has three parts. The **board** holds the work. The **brain** of an agent
 Factory process. The **hands** of an agent are a sandbox: an environment that runs its tools.
 
 ```mermaid
-flowchart LR
+flowchart TB
   people["People"] -- "browser" --> board
   subgraph factory["Factory: one Bun process"]
     board[("Board: channels, threads, tasks")]
