@@ -46,7 +46,7 @@ export const startPreview = (options: {
   readonly address: (task: string) => Promise<string | null>;
   /** The host of Factory: previews are one level below it. */
   readonly domain: string;
-  /** Where a person signs in to Factory. */
+  /** Starts the sign-in to Factory; `?next=` gives the address to come back to. */
   readonly login: string;
   readonly port: number;
   /** The person signed in to Factory, or null. */
@@ -63,8 +63,14 @@ export const startPreview = (options: {
     }
     const user = await options.user(request.headers);
     if (user === null) {
+      // A new sign-in also replaces a session cookie that is only for the host of Factory.
+      const back = new URL(request.url);
+      back.protocol = new URL(options.login).protocol;
       return request.method === "GET"
-        ? Response.redirect(options.login, 302)
+        ? Response.redirect(
+            `${options.login}?next=${encodeURIComponent(back.href)}`,
+            302
+          )
         : new Response("Sign in to Factory first.", { status: 401 });
     }
     const ip = await options.address(task);

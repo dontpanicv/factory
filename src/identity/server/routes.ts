@@ -43,14 +43,19 @@ const betterAuth = Effect.gen(function* () {
   return HttpServerResponse.fromWeb(yield* auth.handler(web));
 });
 
-/** Start the Google sign-in: Better Auth answers the Google URL and sets its state cookie. */
+/**
+ * Start the Google sign-in: Better Auth answers the Google URL and sets its state cookie. `next` is where the
+ * sign-in comes back to (a preview); Better Auth refuses an address that is not trusted.
+ */
 const googleSignIn = Effect.gen(function* () {
   const auth = yield* Auth;
   const settings = yield* Settings;
+  const web = yield* toWeb(yield* HttpServerRequest.HttpServerRequest);
+  const next = new URL(web.url).searchParams.get("next");
   const response = yield* auth.handler(
     new Request(`${settings.baseUrl}/api/auth/sign-in/social`, {
       body: JSON.stringify({
-        callbackURL: "/",
+        callbackURL: next ?? "/",
         errorCallbackURL: "/login",
         provider: "google",
       }),

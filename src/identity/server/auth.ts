@@ -114,7 +114,10 @@ const googleAuth = (
           prompt: "select_account",
         },
       },
-      trustedOrigins: [baseUrl],
+      // The sign-in from a preview comes back to the preview.
+      trustedOrigins: previews
+        ? [baseUrl, `${new URL(baseUrl).protocol}//*.${new URL(baseUrl).host}`]
+        : [baseUrl],
       user: {
         validateUserInfo: async ({ user }) => {
           const email = typeof user.email === "string" ? user.email : "";
