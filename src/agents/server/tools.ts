@@ -131,6 +131,8 @@ export const boardTools = (
           "Give your task to a person and stop: you need an answer or a decision. The task continues when the person answers.",
         execute: async (args, api) => {
           const context = need(api.conversationId);
+          // The state is cleared when the person answers; the reply keeps the question in the thread.
+          await context.me.reply(context.taskId, args.question);
           await context.held.block(args.question, { kind: "needs_input" });
           context.outcome = { note: args.question, state: "blocked" };
           return {
@@ -146,6 +148,7 @@ export const boardTools = (
           "Say that your task cannot be done, with the reason, and stop.",
         execute: async (args, api) => {
           const context = need(api.conversationId);
+          await context.me.reply(context.taskId, args.reason);
           await context.held.fail(args.reason);
           context.outcome = { note: args.reason, state: "failed" };
           return {

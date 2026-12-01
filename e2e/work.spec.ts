@@ -213,6 +213,7 @@ test("an agent gives its task to a person, and goes on when the person answers",
     kind: "needs_input",
     reason: "Which colour?",
   });
+  expect(waiting.replies.map((reply) => reply.text)).toEqual(["Which colour?"]);
   await factory.post(`${BOARD}/messages`, { re: id, text: "Use green." });
   await factory.post(`${BOARD}/tasks/${id}/unblock`);
   const second = await ended(factory, id, 2);
@@ -288,6 +289,8 @@ test("an agent says that a task cannot be done", async ({ request }) => {
   const now = await taskOf(factory, id);
   expect(now.task.state).toBe("failed");
   expect(now.task.reason).toContain("not possible");
+  expect(now.replies).toHaveLength(1);
+  expect(now.replies[0]?.text).toContain("not possible");
 });
 
 test("a person stops a run, and the task waits for a person", async ({
