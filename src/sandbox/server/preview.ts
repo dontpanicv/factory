@@ -6,11 +6,6 @@ import type { Server, ServerWebSocket } from "bun";
  * (the hot reload of Vite). The Factory session never reaches a box.
  */
 
-export interface PreviewUser {
-  readonly email: string;
-  readonly name: string;
-}
-
 interface SocketData {
   readonly headers: Record<string, string>;
   readonly protocols: readonly string[];
@@ -31,8 +26,6 @@ const HOP_BY_HOP = [
   "upgrade",
 ];
 const FACTORY_COOKIE = /^(?:__Secure-)?better-auth\./;
-/** The identity for the dev login of Pipes (`/api/auth/dev-login`): only this proxy sets it. */
-const DEV_LOGIN_HEADER = /^x-pipes-dev-/;
 
 const withoutFactoryCookies = (cookie: string | null) =>
   (cookie ?? "")
@@ -49,8 +42,8 @@ export const startPreview = (options: {
   /** Starts the sign-in to Factory; `?next=` gives the address to come back to. */
   readonly login: string;
   readonly port: number;
-  /** The person signed in to Factory, or null. */
-  readonly user: (headers: Headers) => Promise<PreviewUser | null>;
+  /** True when a person is signed in to Factory. */
+  readonly signedIn: (headers: Headers) => Promise<boolean>;
 }) => {
   const target = async (request: Request) => {
     const [, task = "", port = "", domain = ""] =
@@ -61,8 +54,7 @@ export const startPreview = (options: {
         status: 404,
       });
     }
-    const user = await options.user(request.headers);
-    if (user === null) {
+    if (!(await options.signedIn(request.headers))) {
       // A new sign-in also replaces a session cookie that is only for the host of Factory.
       const back = new URL(request.url);
       back.protocol = new URL(options.login).protocol;
@@ -79,17 +71,17 @@ export const startPreview = (options: {
         status: 404,
       });
     }
-    return { origin: `${ip}:${port}`, port, user };
+    return { origin: `${ip}:${port}`, port };
   };
 
   const forward = async (
     request: Request,
-    found: { origin: string; port: string; user: PreviewUser }
+    found: { origin: string; port: string }
   ) => {
     const url = new URL(request.url);
     const headers = new Headers(request.headers);
     for (const name of [...headers.keys()]) {
-      if (DEV_LOGIN_HEADER.test(name) || HOP_BY_HOP.includes(name)) {
+      if (HOP_BY_HOP.includes(name)) {
         headers.delete(name);
       }
     }
@@ -100,21 +92,17 @@ export const startPreview = (options: {
     } else {
       headers.set("cookie", cookie);
     }
-    let path = url.pathname;
-    // The login of Pipes signs in the person of Factory: Pipes runs with PIPES_DEV_LOGIN=true.
-    if (request.method === "GET" && path === "/api/auth/login") {
-      path = "/api/auth/dev-login";
-      headers.set("x-pipes-dev-email", found.user.email);
-      headers.set("x-pipes-dev-name", found.user.name);
-    }
     const bodyless = request.method === "GET" || request.method === "HEAD";
-    const response = await fetch(`http://${found.origin}${path}${url.search}`, {
-      body: bodyless ? null : request.body,
-      decompress: false,
-      headers,
-      method: request.method,
-      redirect: "manual",
-    }).catch(() => null);
+    const response = await fetch(
+      `http://${found.origin}${url.pathname}${url.search}`,
+      {
+        body: bodyless ? null : request.body,
+        decompress: false,
+        headers,
+        method: request.method,
+        redirect: "manual",
+      }
+    ).catch(() => null);
     if (response === null) {
       return new Response(
         `Nothing answers on port ${found.port} of the sandbox.`,

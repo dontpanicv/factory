@@ -155,8 +155,7 @@ how the run ended, the time and the steps. **Settings** (`?tab=settings`) is the
 - **Preview.** With `FACTORY_PREVIEW_PORT`, a person who is signed in to Factory opens port P of the sandbox of
   task T at `T-P.<host of Factory>` (task 163, port 8080: `https://163-8080.factory.example.com`), with
   WebSockets for hot reload. The agent's instructions have the address. The Factory session never reaches the
-  sandbox. For Pipes (`PIPES_DEV_LOGIN=true`), the login of Pipes signs in the person of Factory through
-  `/api/auth/dev-login`.
+  sandbox.
 - **Audit.** A task's pane shows its runs. A run's page shows each step in one line: what the agent said, each
   tool call, and the output of a call when you open it. The tabs of the log show all steps, only what the agent
   said, or only the steps that failed.

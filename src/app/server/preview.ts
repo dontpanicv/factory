@@ -22,7 +22,8 @@ export const PreviewLive = Layer.effectDiscard(
           domain: new URL(settings.baseUrl).hostname,
           login: `${settings.baseUrl}/login/google`,
           port,
-          user: (headers) => runPromise(auth.currentUser(headers)),
+          signedIn: async (headers) =>
+            (await runPromise(auth.currentUser(headers))) !== null,
         })
       ),
       (server) => Effect.promise(() => server.stop(true))
