@@ -126,7 +126,8 @@ For Google sign-in, set the Google values in `.env` and serve Factory on a host 
 redirect (not `*.localhost`), with `FACTORY_URL` set to it.
 
 For the preview, set `FACTORY_PREVIEW_PORT`, and send `*.<host of FACTORY_URL>` to that port on 127.0.0.1 (a
-wildcard DNS record and a wildcard site of the reverse proxy). With Google sign-in, the session cookie is then
+wildcard DNS record and a wildcard site of the reverse proxy, which compresses: a dev server sends its files
+uncompressed, in Caddy `encode zstd gzip`). With Google sign-in, the session cookie is then
 valid for the subdomains too, and people sign in again one time. Factory reaches a box by its OrbStack host
 name (`<container>.orb.local`), or by its container IP on Linux.
 

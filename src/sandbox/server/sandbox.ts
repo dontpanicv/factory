@@ -61,6 +61,7 @@ export interface SandboxProvider {
 }
 
 export const DEFAULT_IMAGE = "factory-sandbox:2";
+const ADDRESS_TTL_MS = 5000;
 
 /** The Factory image: small, with what an agent needs for a Git repository, and Bun and Python for its checks. */
 const DOCKERFILE = `FROM debian:bookworm-slim
@@ -176,21 +177,37 @@ export const docker = (instance: string): SandboxProvider => {
   const orbstack = run(["info", "--format", "{{.OperatingSystem}}"])
     .then((info) => info.stdout === "OrbStack")
     .catch(() => false);
+  // A page of a dev server loads hundreds of files at once: they share one lookup. `stop` forgets the box first.
+  const addresses = new Map<
+    string,
+    { readonly address: Promise<string | null>; readonly at: number }
+  >();
+  const lookUp = async (id: string) => {
+    const container = `${BOX}${id}`;
+    const found = await run([
+      "inspect",
+      "--format",
+      "{{if .State.Running}}{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}{{end}}",
+      container,
+    ]);
+    const ip = found.code === 0 ? found.stdout.split(" ")[0] : undefined;
+    if (ip === undefined || ip === "") {
+      // A box that does not run yet can start at any time.
+      addresses.delete(id);
+      return null;
+    }
+    return (await orbstack) ? `${container}.orb.local` : ip;
+  };
   return {
     // shortcut: other engines need a route to the container IPs (Linux has one; Docker Desktop does not). Publish ports there.
-    address: async (id) => {
-      const container = `${BOX}${id}`;
-      const found = await run([
-        "inspect",
-        "--format",
-        "{{if .State.Running}}{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}{{end}}",
-        container,
-      ]);
-      const ip = found.code === 0 ? found.stdout.split(" ")[0] : undefined;
-      if (ip === undefined || ip === "") {
-        return null;
+    address: (id) => {
+      const known = addresses.get(id);
+      if (known !== undefined && Date.now() - known.at < ADDRESS_TTL_MS) {
+        return known.address;
       }
-      return (await orbstack) ? `${container}.orb.local` : ip;
+      const address = lookUp(id);
+      addresses.set(id, { address, at: Date.now() });
+      return address;
     },
     boxes: async () => {
       const names = await must([
@@ -329,6 +346,7 @@ export const docker = (instance: string): SandboxProvider => {
       };
     },
     stop: async (id) => {
+      addresses.delete(id);
       await run(["rm", "-f", `${BOX}${id}`]);
     },
   };
