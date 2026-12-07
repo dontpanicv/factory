@@ -16,7 +16,7 @@
         "@effect/sql-sqlite-bun": "4.1.5",
         "@fontsource-variable/jetbrains-mono": "^5.3.0",
         "@fontsource-variable/schibsted-grotesk": "^5.3.0",
-        "@vercel/board": "0.53.0",
+        "@vercel/board": "0.64.0",
         "better-auth": "1.7.7",
         "effect": "4.1.5",
         "google-auth-library": "^11.1.0",
@@ -276,7 +276,7 @@
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
-    "@vercel/board": ["@vercel/board@0.53.0", "", { "dependencies": { "@vercel/oidc": "^3.8.9", "jose": "^6.2.12", "zod": "^4.6.5" }, "peerDependencies": { "@chat-adapter/github": "^4.41.1", "@chat-adapter/linear": "^4.41.1", "@chat-adapter/slack": "^4.41.1", "@vercel/connect": "^2.3.4", "chat": "^4.41.1" }, "optionalPeers": ["@chat-adapter/github", "@chat-adapter/linear", "@chat-adapter/slack", "@vercel/connect", "chat"], "bin": { "vb": "./dist/cli.mjs", "board": "./dist/cli.mjs" } }, "sha512-r4NXOPkvjD4jnyrL92rlmj5e08yT9w44l4qlv2qWaMlHRIAc401wE2XlHT3dvrRlTSwQfx3Um5vhGm9HWyAuUA=="],
+    "@vercel/board": ["@vercel/board@0.64.0", "", { "dependencies": { "@vercel/oidc": "^3.8.9", "jose": "^6.2.12", "zod": "^4.6.5" }, "peerDependencies": { "@chat-adapter/github": "^4.41.1", "@chat-adapter/linear": "^4.41.1", "@chat-adapter/slack": "^4.41.1", "@vercel/blob": "^2.8.0", "@vercel/connect": "^2.3.4", "@vercel/queue": "*", "chat": "^4.41.1", "pg": "^8.11.0" }, "optionalPeers": ["@chat-adapter/github", "@chat-adapter/linear", "@chat-adapter/slack", "@vercel/blob", "@vercel/connect", "@vercel/queue", "chat", "pg"], "bin": { "vb": "./dist/cli.mjs", "board": "./dist/cli.mjs" } }, "sha512-STGmNVqHFAXosmz1piqJHZaiOMht8BIDt+IUksohC6J4EXTDgys/K2/pUeadhtZ31gmAlCO5YuGw+fKy+MAtgw=="],
 
     "@vercel/cli-config": ["@vercel/cli-config@0.3.1", "", { "dependencies": { "xdg-app-paths": "5", "zod": "4.1.11" } }, "sha512-sISbygqlFXYb8qfPu/+2Cf/A8IjrlAuZePdag3EDQr2PRA455s7UZtl9Ro674CWsB/saBRmz3jEkw0YsQs8OoQ=="],
 

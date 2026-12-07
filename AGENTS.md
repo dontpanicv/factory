@@ -46,6 +46,17 @@ Factory is a modular monolith: one process, made of vertical slices of the domai
 - New functions go into the slice that owns the concept. Make a new slice when the concept has its own data and its
   own endpoints. Do not add a layer that goes across the slices (a common `services` or `stores` directory).
 
+## Board
+
+The board is Vercel Board (`@vercel/board`), mounted in `src/board/server/board.ts`.
+
+- Use the board as its documentation tells you to (`node_modules/@vercel/board/docs`). Read the documentation of
+  the installed version before you change how Factory mounts, authenticates or stores the board.
+- Keep the board in a backend that `@vercel/board` supplies (now `local()`, in SQLite under `<data dir>/board`).
+  Do not write a backend of your own, and do not keep board data in Factory tables.
+- Keep `@vercel/board` at the latest version, with an exact version in `package.json`. When you upgrade, read
+  what changed in the documentation and remove each use that it no longer recommends.
+
 ## Testing
 
 Factory has one kind of test: end-to-end tests of the REST API, as a black box, against a live instance.
