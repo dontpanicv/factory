@@ -104,10 +104,7 @@ const useTaskRefs = (query: BoardQuery) => {
   }, [query]);
 };
 
-export const BoardPage = (props: {
-  readonly query: BoardQuery;
-  readonly user: string;
-}) => {
+export const BoardPage = (props: { readonly query: BoardQuery }) => {
   const { query } = props;
   const now = useNow();
   const { connection, reload, version } = useBoardEvents();
@@ -203,7 +200,7 @@ export const BoardPage = (props: {
         <p class="empty">Loading…</p>
       ) : (
         <>
-          <BoardSide data={data} query={query} run={run} user={props.user} />
+          <BoardSide data={data} query={query} run={run} />
           <BoardMain
             connection={connection}
             data={data}

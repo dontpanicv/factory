@@ -5,15 +5,16 @@ import { boardQuery } from "../../board/client/model.ts";
 import { BoardPage } from "../../board/client/page.tsx";
 import { FlowPage } from "../../flow/client/flow.tsx";
 import {
+  ConsentPage,
   LoginPage,
   type Session,
-  signOut,
-  type User,
 } from "../../identity/client/login.tsx";
 import { errorText } from "../../shared/client/api.ts";
 import { followLink, navigate, useUrl } from "../../shared/client/route.ts";
 import { Suggestions } from "../../shared/client/select.tsx";
+import { SideFootContext } from "../../shared/client/side.tsx";
 import { useNow } from "../../shared/client/time.ts";
+import { Account } from "./account.tsx";
 import { SetupPage } from "./setup.tsx";
 
 /** The shell of the pages: the header, and the page of the address. Each page is of one slice. */
@@ -31,7 +32,7 @@ const pageOf = (pathname: string) => {
   return { item: item === null ? null : decodeURIComponent(item), page };
 };
 
-const Header = (props: { readonly page: string; readonly user: User }) => (
+const Header = (props: { readonly page: string }) => (
   <header class="header">
     <div class="header__inner">
       <a class="brand" href="/board">
@@ -53,25 +54,6 @@ const Header = (props: { readonly page: string; readonly user: User }) => (
           </a>
         ))}
       </nav>
-      <div class="header__end">
-        <span class="label header__email">{props.user.email}</span>
-        {props.user.local ? (
-          <span
-            class="chip chip--queued"
-            title="Google sign-in is not configured"
-          >
-            local mode
-          </span>
-        ) : (
-          <button
-            class="button button--secondary button--small"
-            onClick={signOut}
-            type="button"
-          >
-            Sign out
-          </button>
-        )}
-      </div>
     </div>
   </header>
 );
@@ -117,6 +99,7 @@ export const App = () => {
   }, []);
   const user = session?.user ?? null;
   const login = url.pathname === "/login";
+  const consent = url.pathname === "/consent";
   useEffect(() => {
     if (session === null) {
       return;
@@ -135,20 +118,25 @@ export const App = () => {
       <LoginPage error={url.searchParams.get("error")} session={session} />
     );
   }
+  if (consent) {
+    return <ConsentPage />;
+  }
   return (
-    // biome-ignore lint/a11y/noNoninteractiveElementInteractions lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the links inside handle the keys; this only routes their clicks.
-    <div class="app" onClick={followLink}>
-      <Header page={page} user={user} />
-      <Suggestions />
-      {page === "board" ? (
-        <main class="board-shell">
-          <BoardPage query={boardQuery(url)} user={user.name} />
-        </main>
-      ) : (
-        <main class="shell">
-          <Pages item={item} page={page} />
-        </main>
-      )}
-    </div>
+    <SideFootContext.Provider value={<Account user={user} />}>
+      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the links inside handle the keys; this only routes their clicks. */}
+      <div class="app" onClick={followLink}>
+        <Header page={page} />
+        <Suggestions />
+        {page === "board" ? (
+          <main class="board-shell">
+            <BoardPage query={boardQuery(url)} />
+          </main>
+        ) : (
+          <main class="shell">
+            <Pages item={item} page={page} />
+          </main>
+        )}
+      </div>
+    </SideFootContext.Provider>
   );
 };

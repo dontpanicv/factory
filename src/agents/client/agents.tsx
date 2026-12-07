@@ -10,6 +10,7 @@ import {
 } from "../../shared/client/overview.ts";
 import { navigate, useUrl } from "../../shared/client/route.ts";
 import { Select } from "../../shared/client/select.tsx";
+import { SideFoot } from "../../shared/client/side.tsx";
 import { plain } from "../../shared/client/text.tsx";
 import { duration, shortAge } from "../../shared/client/time.ts";
 import { consumes, RUN_LABEL } from "./runs.ts";
@@ -123,6 +124,7 @@ export const AgentSide = (props: {
         );
       })}
     </nav>
+    <SideFoot />
   </aside>
 );
 

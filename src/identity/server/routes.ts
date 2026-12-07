@@ -121,18 +121,22 @@ const betterAuth = Effect.gen(function* () {
 
 /**
  * Start the Google sign-in: Better Auth answers the Google URL and sets its state cookie. `next` is where the
- * sign-in comes back to (a preview); Better Auth refuses an address that is not trusted.
+ * sign-in comes back to (a preview); Better Auth refuses an address that is not trusted. `oauth_query` is the
+ * signed query of an MCP client's authorization: after the sign-in, Better Auth goes on with it.
  */
 const googleSignIn = Effect.gen(function* () {
   const auth = yield* Auth;
   const settings = yield* Settings;
   const web = yield* toWeb(yield* HttpServerRequest.HttpServerRequest);
-  const next = new URL(web.url).searchParams.get("next");
+  const params = new URL(web.url).searchParams;
+  const next = params.get("next");
+  const oauthQuery = params.get("oauth_query");
   const response = yield* auth.handler(
     new Request(`${settings.baseUrl}/api/auth/sign-in/social`, {
       body: JSON.stringify({
         callbackURL: next ?? "/",
         errorCallbackURL: "/login",
+        ...(oauthQuery === null ? {} : { oauth_query: oauthQuery }),
         provider: "google",
       }),
       headers: {
@@ -159,6 +163,8 @@ const googleSignIn = Effect.gen(function* () {
 export const IdentityRoutes = Layer.mergeAll(
   HttpRouter.add("GET", "/api/session", session),
   HttpRouter.add("*", "/api/auth/*", betterAuth),
+  // The OAuth discovery of MCP clients.
+  HttpRouter.add("GET", "/.well-known/*", betterAuth),
   HttpRouter.add("GET", "/login/google", googleSignIn),
   HttpRouter.add("GET", "/login/local", localSignIn)
 );

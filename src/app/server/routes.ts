@@ -1,6 +1,7 @@
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { WEBHOOK_PATH, webhookAnswer } from "../../board/server/api.ts";
+import { BoardMcp } from "../../board/server/mcp.ts";
 import { BoardRoutes } from "../../board/server/routes.ts";
 import { Auth } from "../../identity/server/auth.ts";
 import { IdentityRoutes } from "../../identity/server/routes.ts";
@@ -74,6 +75,7 @@ const FrameHeaders = HttpRouter.middleware(
 );
 
 export const Routes = Layer.mergeAll(
+  BoardMcp,
   BoardRoutes,
   FactoryRoutes,
   IdentityRoutes,

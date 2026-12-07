@@ -71,3 +71,18 @@ export const Check = () => (
     <path d="M20 6 9 17l-5-5" />
   </Icon>
 );
+
+export const Copy = () => (
+  <Icon>
+    <rect height="14" width="14" x="8" y="8" />
+    <path d="M4 16H2V2h14v2" />
+  </Icon>
+);
+
+export const LogOut = () => (
+  <Icon>
+    <path d="m16 17 5-5-5-5" />
+    <path d="M21 12H9" />
+    <path d="M9 21H3V3h6" />
+  </Icon>
+);

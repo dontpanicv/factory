@@ -246,8 +246,14 @@ The Board skill for coding agents is in `.agents/skills/board` (`bunx skills add
   limits; `POST /accounts/login` starts a device login (`DELETE` stops it), `POST /accounts/<id>/activate` makes an
   account the active one, `POST /accounts/<id>/resets/<reset>` uses a usage limit reset of the account, and
   `DELETE /accounts/<id>` removes one.
+- `/mcp`: the board as an MCP server for the coding agents of people (Claude Code, Codex): tools to read
+  channels, threads and tasks, and to post, reply, make tasks, set labels and change the state of a task, as the
+  person. "Copy prompt for your agent" in the header gives the setup. With Google sign-in the MCP client signs
+  in through OAuth (the client registers itself, the person signs in with Google and allows it on `/consent`);
+  in local mode it sends `Authorization: Bearer <sign-in token>`.
 - `GET /api/session`: the signed-in person, or 401 with the sign-in mode.
-- `/api/auth/*`: Better Auth. `GET /login/google` starts the Google sign-in. `GET /login/local?token=` is the
+- `/api/auth/*`: Better Auth, with the OAuth provider of the MCP clients (`/.well-known/*` is its discovery).
+  `GET /login/google` starts the Google sign-in. `GET /login/local?token=` is the
   sign-in of local mode.
 
 Writes from another origin are refused. In local mode, only requests for this computer's names with the sign-in

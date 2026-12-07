@@ -3,6 +3,7 @@ import { Projects } from "../../projects/client/projects.tsx";
 import { Resources } from "../../sandbox/client/resources.tsx";
 import { Secrets } from "../../secrets/client/secrets.tsx";
 import { useOverview } from "../../shared/client/overview.ts";
+import { SideFoot } from "../../shared/client/side.tsx";
 import { Skills } from "../../skills/client/skills.tsx";
 
 /** Setup: what the agents work with. Each tab is the page of one slice. */
@@ -75,6 +76,7 @@ export const SetupPage = (props: { readonly tab: string | null }) => {
             </a>
           ))}
         </nav>
+        <SideFoot />
       </aside>
       <section class="workspace__main">
         <div class="fpage stack">

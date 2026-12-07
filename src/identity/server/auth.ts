@@ -2,8 +2,12 @@ import { Database } from "bun:sqlite";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { betterAuth } from "better-auth";
+import { mcp } from "@better-auth/mcp";
+import { type BetterAuthPlugin, betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
+import { verifyJwsAccessToken } from "better-auth/oauth2";
+import { jwt } from "better-auth/plugins";
 import { Config, Context, Effect, Layer, Option, Redacted } from "effect";
 import {
   type AuthSettings,
@@ -24,7 +28,10 @@ export interface User {
 export type AuthMode = "google" | "local";
 
 export interface AuthShape {
-  /** The signed-in user. In Google mode the session must be valid and the user must still be in the access group. */
+  /**
+   * The signed-in user: from the session cookie, or from `Authorization: Bearer` (the token of an MCP client).
+   * In Google mode the session or token must be valid and the user must still be in the access group.
+   */
   readonly currentUser: (headers: Headers) => Effect.Effect<User | null>;
   /** The better-auth handler for `/api/auth/*`. Local mode has no auth endpoints. */
   readonly handler: (request: Request) => Effect.Effect<Response>;
@@ -34,6 +41,34 @@ export interface AuthShape {
 }
 
 export class Auth extends Context.Service<Auth, AuthShape>()("factory/Auth") {}
+
+/** The MCP endpoint of Factory: the resource that the OAuth tokens of MCP clients are for. */
+export const MCP_PATH = "/mcp";
+
+const LOOPBACK_REDIRECT = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//;
+
+/**
+ * An MCP client registers itself without `application_type`, and OAuth takes "web" then, which refuses
+ * a loopback redirect. A client that only comes back to this computer is a native app (RFC 8252).
+ */
+const nativeLoopbackClients = createAuthMiddleware((ctx) => {
+  const body = ctx.body as
+    | { application_type?: unknown; redirect_uris?: unknown }
+    | undefined;
+  const uris = body?.redirect_uris;
+  if (
+    ctx.path === "/oauth2/register" &&
+    body?.application_type === undefined &&
+    Array.isArray(uris) &&
+    uris.length > 0 &&
+    uris.every((uri) => typeof uri === "string" && LOOPBACK_REDIRECT.test(uri))
+  ) {
+    return Promise.resolve<unknown>({
+      context: { body: { ...body, application_type: "native" } },
+    });
+  }
+  return Promise.resolve<unknown>(undefined);
+});
 
 const SESSION_DAYS = 7;
 const DAY_SECONDS = 24 * 60 * 60;
@@ -53,6 +88,12 @@ export const isLocalHost = (host: string | null) => {
 /** The cookie that holds the sign-in token of local mode. */
 export const LOCAL_COOKIE = "factory_local";
 const TOKEN_BYTES = 32;
+
+const BEARER = /^Bearer\s+(\S+)$/i;
+
+/** The token of `Authorization: Bearer <token>`, or null. */
+const bearerOf = (headers: Headers) =>
+  headers.get("authorization")?.match(BEARER)?.[1] ?? null;
 
 /** The value of a cookie of the request, or null. */
 export const cookieOf = (headers: Headers, name: string) => {
@@ -101,7 +142,8 @@ const localAuth = (name: string, token: string): AuthShape => {
     currentUser: (headers) =>
       Effect.succeed(
         isLocalHost(headers.get("host")) &&
-          isLocalToken(cookieOf(headers, LOCAL_COOKIE))
+          (isLocalToken(cookieOf(headers, LOCAL_COOKIE)) ||
+            isLocalToken(bearerOf(headers)))
           ? { email: name, id: "local", image: null, local: true, name }
           : null
       ),
@@ -148,12 +190,28 @@ const googleAuth = (
           )
         );
 
+    const resource = `${baseUrl}${MCP_PATH}`;
     const auth = betterAuth({
       advanced: { crossSubDomainCookies: { enabled: previews } },
       appName: "Factory",
       baseURL: baseUrl,
       database,
+      // The OAuth provider has its own token endpoint.
+      disabledPaths: ["/token"],
+      hooks: { before: nativeLoopbackClients },
       onAPIError: { errorURL: "/login" },
+      // MCP clients (Claude Code, Codex) register themselves, and the person signs in and allows them.
+      plugins: [
+        jwt(),
+        // shortcut: its endpoint types break under exactOptionalPropertyTypes; drop the cast when they do not.
+        mcp({
+          allowDynamicClientRegistration: true,
+          allowUnauthenticatedClientRegistration: true,
+          consentPage: "/consent",
+          loginPage: "/login",
+          resource,
+        }) as BetterAuthPlugin,
+      ],
       secret: Redacted.value(settings.secret),
       session: {
         expiresIn: SESSION_DAYS * DAY_SECONDS,
@@ -186,15 +244,31 @@ const googleAuth = (
     const migrations = yield* Effect.promise(() => getMigrations(auth.options));
     yield* Effect.promise(() => migrations.runMigrations());
 
+    const jwks = {};
+    /** The user of an access token for the MCP endpoint. A DPoP-bound token (`cnf`) needs a proof: none is accepted. */
+    const tokenUser = async (token: string) => {
+      const context = await auth.$context;
+      const claims = await verifyJwsAccessToken(token, {
+        jwksCacheKey: jwks,
+        jwksFetch: () => auth.api.getJwks(),
+        verifyOptions: { audience: resource, issuer: context.baseURL },
+      });
+      return claims.cnf === undefined && typeof claims.sub === "string"
+        ? await context.internalAdapter.findUserById(claims.sub)
+        : null;
+    };
+
     const currentUser = (headers: Headers) =>
       Effect.gen(function* () {
-        const session = yield* Effect.tryPromise(() =>
-          auth.api.getSession({ headers })
+        const token = bearerOf(headers);
+        const user = yield* Effect.tryPromise(async () =>
+          token === null
+            ? ((await auth.api.getSession({ headers }))?.user ?? null)
+            : await tokenUser(token)
         ).pipe(Effect.orElseSucceed(() => null));
-        if (session === null) {
+        if (user === null) {
           return null;
         }
-        const { user } = session;
         if (!(yield* allowed(user.email))) {
           return null;
         }

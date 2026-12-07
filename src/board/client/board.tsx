@@ -4,8 +4,9 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ChannelAgents } from "../../agents/client/agents.tsx";
 import { get, post } from "../../shared/client/api.ts";
 import { navigate } from "../../shared/client/route.ts";
+import { SideFoot } from "../../shared/client/side.tsx";
 import { Composer, type Sent } from "./composer.tsx";
-import { Avatar, ThreadRow, Timeline } from "./message.tsx";
+import { ThreadRow, Timeline } from "./message.tsx";
 import {
   type BoardQuery,
   boardHref,
@@ -237,7 +238,6 @@ export const BoardSide = (props: {
   readonly data: BoardData;
   readonly query: BoardQuery;
   readonly run: Run;
-  readonly user: string;
 }) => {
   const { data, query } = props;
   const [adding, setAdding] = useState(false);
@@ -308,10 +308,7 @@ export const BoardSide = (props: {
           </div>
         ))}
       </nav>
-      <div class="side__foot">
-        <Avatar name={props.user} small />
-        <span class="truncate">{`as ${props.user}`}</span>
-      </div>
+      <SideFoot />
     </aside>
   );
 };

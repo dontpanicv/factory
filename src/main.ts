@@ -29,6 +29,7 @@ const SPA_PATHS = [
   "/agents/*",
   "/board",
   "/board/*",
+  "/consent",
   "/flow",
   "/login",
   "/runs/*",

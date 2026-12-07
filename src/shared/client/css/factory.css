@@ -998,13 +998,59 @@ a:hover > .flow-node .flow-node__shadow {
 
 .side__foot {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+/* The signed-in person: the avatar, the name, and the email (or the mode) below it. */
+.account {
+  display: flex;
   gap: var(--space-2);
   align-items: center;
-  padding: var(--space-3) var(--space-4);
+  min-width: 0;
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+.account__who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.account__name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.account__sub {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--muted);
-  border-top: 1px solid var(--line);
+}
+
+/* An action at the foot of the sidebar: a quiet row, as an item of the sidebar. */
+.side__action {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  padding: 5px var(--space-1);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.side__action:hover {
+  color: var(--ink);
+  background: var(--accent-wash);
 }
 
 /* The views of a list or of a page: a line of tabs below its head. */
