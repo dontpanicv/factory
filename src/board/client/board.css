@@ -685,6 +685,88 @@
   white-space: nowrap;
 }
 
+/* The setup of a channel, in the pane: its schedules and webhooks. */
+
+.board--pane .col-head__setup-label {
+  display: none;
+}
+
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-4);
+}
+
+.setup__head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.setup-item {
+  padding: var(--space-3);
+  background: var(--canvas);
+  border: 1px solid var(--line);
+}
+
+.when {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--space-3);
+}
+
+.when__days {
+  grid-column: 1 / -1;
+}
+
+.setup-item__text {
+  min-height: 72px;
+}
+
+.setup-item__end {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.setup-item__end > :first-child {
+  margin-right: auto;
+}
+
+.setup-curl {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.setup-curl__text {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2);
+  margin: 0;
+  overflow-x: auto;
+  font-size: var(--text-xs);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.confirm {
+  max-width: 420px;
+  padding: var(--space-4);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  box-shadow: var(--shadow-hard);
+}
+
+.confirm::backdrop {
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+.confirm__end {
+  justify-content: flex-end;
+}
+
 /* The thread pane */
 
 .pane__scroll {

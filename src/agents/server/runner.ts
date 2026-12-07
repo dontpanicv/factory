@@ -17,7 +17,7 @@ import { Connection, RemoteExecutionEnv } from "@earendil-works/pi-env";
 import type { Board, MessageView } from "@vercel/board";
 import { resourceSpec } from "../../sandbox/server/resources.ts";
 import type { SandboxProvider } from "../../sandbox/server/sandbox.ts";
-import { type Agent, consumes, nextRun } from "./agents.ts";
+import { type Agent, consumes } from "./agents.ts";
 import { threadText } from "./prompt.ts";
 import type { Run, RunState } from "./runs.ts";
 import type { Stores } from "./stores.ts";
@@ -34,15 +34,14 @@ import { prepare } from "./workspace.ts";
 /**
  * The agents at work. The runner gives each ready task of the board to an agent of its channel:
  * the agent claims the task, gets a sandbox, and works as a Pi Durable conversation in this
- * process (the brain) with its tools in the sandbox (the hands). It also makes the tasks of the
- * schedules. A restart of Factory continues the runs that it cut off.
+ * process (the brain) with its tools in the sandbox (the hands). A restart of Factory continues the runs that it cut off.
  */
 
 const context = BACKGROUND_CONTEXT;
 /** An agent holds its task this long without a renewal. A run that dies frees its task after it. */
 const LEASE_SECONDS = 180;
 const RENEW_MS = 60_000;
-/** The schedules, and the tasks that no event announced, are checked this often. */
+/** The tasks that no event announced are checked this often. */
 const TICK_MS = 20_000;
 const EVENT_SETTLE_MS = 250;
 const THREAD_LIMIT = 200;
@@ -81,14 +80,10 @@ export interface Runner {
   /** The address of the box of the task's newest run, while it runs. */
   readonly address: (taskId: string) => Promise<string | null>;
   readonly close: () => Promise<void>;
-  /** The next time of each schedule: `agent|index` to epoch milliseconds. */
-  readonly nextRuns: () => Record<string, number>;
-  /** Make the task of a schedule now. Answers the task's ID. */
-  readonly runNow: (agent: string, index: number) => Promise<string>;
   readonly steps: (run: Run) => Promise<Step[]>;
   /** Stop a run: its task then waits for a person. */
   readonly stop: (id: string, by: string) => Promise<void>;
-  /** Fire the schedules that are due and give the ready tasks to agents. */
+  /** Give the ready tasks to agents. */
   readonly tick: () => Promise<void>;
   /** Resolves when no run works (tests). */
   readonly whenIdle: () => Promise<void>;
@@ -565,65 +560,6 @@ export const startRunner = async (options: {
     }
   };
 
-  /** Make the task of a schedule, for its agent. */
-  const fire = async (agent: Agent, index: number) => {
-    const schedule = agent.schedules[index];
-    if (schedule === undefined) {
-      throw new Error("The agent has no such schedule.");
-    }
-    const input = {
-      labels: { "factory.agent": agent.name, "factory.schedule": "1" },
-      text: schedule.text,
-    };
-    const scheduler = board.as("schedule");
-    try {
-      return (await scheduler.tasks.create(schedule.channel, input)).task.id;
-    } catch {
-      // The channel is new.
-      await board.createChannel(schedule.channel);
-      return (await scheduler.tasks.create(schedule.channel, input)).task.id;
-    }
-  };
-
-  /** The next time of each schedule, by `agent|index|cron|zone`: a changed schedule starts again. */
-  const due = runs.scheduleTimes();
-  const fireSchedules = async () => {
-    const now = Date.now();
-    const all = agentStore.list().flatMap((agent) =>
-      agent.schedules.map((schedule, index) => ({
-        agent,
-        index,
-        key: `${agent.name}|${index}|${schedule.cron}|${schedule.zone}`,
-        schedule,
-      }))
-    );
-    const keys = new Set(all.map((one) => one.key));
-    for (const key of [...due.keys()].filter((one) => !keys.has(one))) {
-      due.delete(key);
-      runs.removeScheduleTime(key);
-    }
-    // A schedule that is new has no time yet: it gets its first time, and does not fire. A schedule
-    // that was due while Factory was down has its old time: it fires now, one time.
-    const late = all.filter((one) => now >= (due.get(one.key) ?? now + 1));
-    for (const one of all) {
-      if (!due.has(one.key) || late.includes(one)) {
-        const next = nextRun(one.schedule, new Date(now));
-        const at = next === null ? Number.MAX_SAFE_INTEGER : next.getTime();
-        due.set(one.key, at);
-        runs.setScheduleTime(one.key, at);
-      }
-    }
-    await Promise.all(
-      late
-        .filter((one) => one.agent.enabled)
-        .map((one) =>
-          fire(one.agent, one.index).catch((error) =>
-            log(`schedule of ${one.agent.name}: ${error}`)
-          )
-        )
-    );
-  };
-
   const taskState = async (taskId: string) => {
     try {
       return (await board.thread(taskId, { limit: 1 })).message.task?.state;
@@ -670,7 +606,6 @@ export const startRunner = async (options: {
       do {
         again = false;
         // biome-ignore lint/performance/noAwaitInLoops: one round at a time; a round that was asked for meanwhile follows.
-        await fireSchedules();
         await assign();
         // After assign: a run that continues a task has its box again.
         await sweep();
@@ -722,16 +657,6 @@ export const startRunner = async (options: {
         entry.connection?.close();
       }
       await harness.close(context);
-    },
-    nextRuns: () =>
-      Object.fromEntries(
-        [...due].map(([key, at]) => [key.split("|").slice(0, 2).join("|"), at])
-      ),
-    runNow: (name, index) => {
-      const agent = agentStore.get(name);
-      return agent === null
-        ? Promise.reject(new Error("No such agent."))
-        : fire(agent, index);
     },
     steps: async (run) => {
       const conversation =

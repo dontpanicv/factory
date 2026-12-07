@@ -72,6 +72,12 @@ const taskNow = (task: TaskView, state: TaskState) => {
   }
 };
 
+/** The words of Factory's labels that need no value. `factory.agent` is the agent's name. */
+const FACTORY_LABEL: Record<string, string> = {
+  "factory.schedule": "scheduled",
+  "factory.webhook": "webhook",
+};
+
 /** Factory's own labels as words: where a task came from, and which agent it is for. */
 const FactoryLabel = (props: {
   readonly name: string;
@@ -93,7 +99,7 @@ const FactoryLabel = (props: {
   }
   return (
     <span class="tag tag--muted">
-      {props.name === "factory.agent" ? `for ${props.value}` : "scheduled"}
+      {FACTORY_LABEL[props.name] ?? `for ${props.value}`}
     </span>
   );
 };

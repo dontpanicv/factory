@@ -13,6 +13,8 @@ export type Show = "all" | "done" | "open";
 export interface BoardQuery {
   /** The channel of the channel view. */
   readonly channel: string | null;
+  /** The setup of the channel (its schedules and webhooks) is in the pane. A thread replaces it. */
+  readonly setup: boolean;
   readonly show: Show;
   /** The thread in the pane, or null. */
   readonly thread: string | null;
@@ -29,10 +31,12 @@ export const boardQuery = (url: URL): BoardQuery => {
   const thread = permalink ?? params.get("thread");
   const channel = params.get("channel")?.trim() || null;
   const show = params.get("show");
+  const open = thread !== null && MESSAGE_ID.test(thread);
   return {
     channel,
+    setup: channel !== null && !open && params.get("setup") === "1",
     show: show === "open" || show === "done" ? show : "all",
-    thread: thread !== null && MESSAGE_ID.test(thread) ? thread : null,
+    thread: open ? thread : null,
     view: channel === null ? "activity" : "channel",
   };
 };
@@ -48,6 +52,9 @@ export const boardHref = (
     params.set("channel", next.channel);
     if (next.show !== "all") {
       params.set("show", next.show);
+    }
+    if (next.setup && next.thread === null) {
+      params.set("setup", "1");
     }
   }
   if (next.thread !== null) {

@@ -13,6 +13,7 @@ import {
 import type { Sent } from "./composer.tsx";
 import { type BoardQuery, boardHref, knownLabels } from "./model.ts";
 import { loadThread, type ThreadData, ThreadPane } from "./pane.tsx";
+import { ChannelSetup } from "./setup.tsx";
 
 /** The Board page: the channels, the list of the threads of the view, and the pane of the open thread. */
 
@@ -60,8 +61,8 @@ const useKeys = (query: BoardQuery) => {
       if (event.defaultPrevented) {
         return;
       }
-      if (event.key === "Escape" && query.thread !== null) {
-        navigate(boardHref(query, { thread: null }));
+      if (event.key === "Escape" && (query.thread !== null || query.setup)) {
+        navigate(boardHref(query, { setup: false, thread: null }));
         return;
       }
       const printable =
@@ -188,7 +189,7 @@ export const BoardPage = (props: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new view closes the sidebar.
   useEffect(() => setSide(false), [listKey, query.thread]);
 
-  const pane = query.thread !== null && thread !== undefined;
+  const pane = (query.thread !== null && thread !== undefined) || query.setup;
   const classes = ["board"];
   if (pane) {
     classes.push("board--pane");
@@ -214,7 +215,16 @@ export const BoardPage = (props: {
           />
         </>
       )}
-      {pane ? (
+      {query.setup && query.channel !== null ? (
+        <ChannelSetup
+          channel={query.channel}
+          key={query.channel}
+          onError={setError}
+          query={query}
+          run={run}
+        />
+      ) : null}
+      {query.thread !== null && thread !== undefined ? (
         <ThreadPane
           data={thread}
           known={known}

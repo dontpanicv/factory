@@ -24,12 +24,6 @@ export const RUNS_TABLES = [
   "CREATE INDEX runs_agent ON runs (agent, started_at)",
 ];
 
-/** The next time of each schedule, so a schedule that was due while Factory was down fires late. */
-export const SCHEDULE_TIMES_TABLE = `CREATE TABLE schedule_times (
-    key TEXT PRIMARY KEY,
-    next_at INTEGER NOT NULL
-  )`;
-
 export type RunState =
   /** The sandbox starts. */
   | "starting"
@@ -130,10 +124,6 @@ export interface Runs {
   readonly insert: (run: Run) => void;
   /** Runs, newest first. */
   readonly list: (filter?: RunFilter, limit?: number) => Run[];
-  readonly removeScheduleTime: (key: string) => void;
-  /** The next time of each schedule, by its key. */
-  readonly scheduleTimes: () => Map<string, number>;
-  readonly setScheduleTime: (key: string, at: number) => void;
   readonly update: (id: string, change: Partial<Omit<Run, "id">>) => void;
 }
 
@@ -191,24 +181,6 @@ export const runsOf = (db: Database): Runs => ({
       )
       .all(...values, limit)
       .map(toRun);
-  },
-  removeScheduleTime: (key) => {
-    db.query("DELETE FROM schedule_times WHERE key = ?").run(key);
-  },
-  scheduleTimes: () =>
-    new Map(
-      db
-        .query<{ key: string; next_at: number }, []>(
-          "SELECT key, next_at FROM schedule_times"
-        )
-        .all()
-        .map((row) => [row.key, row.next_at])
-    ),
-  setScheduleTime: (key, at) => {
-    db.query(
-      `INSERT INTO schedule_times (key, next_at) VALUES (?, ?)
-       ON CONFLICT (key) DO UPDATE SET next_at = excluded.next_at`
-    ).run(key, at);
   },
   update: (id, change) => {
     const sets: string[] = [];

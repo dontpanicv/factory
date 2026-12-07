@@ -7,6 +7,7 @@ import { makeModels } from "../../agents/server/models.ts";
 import { startRunner } from "../../agents/server/runner.ts";
 import { runsOf } from "../../agents/server/runs.ts";
 import { Board } from "../../board/server/board.ts";
+import { channelsOf, startScheduler } from "../../board/server/channels.ts";
 import { projectsOf } from "../../projects/server/projects.ts";
 import { resourcesOf } from "../../sandbox/server/resources.ts";
 import { docker } from "../../sandbox/server/sandbox.ts";
@@ -82,14 +83,23 @@ export const FactoryLive = Layer.effect(
       ),
       (started) => Effect.promise(() => started.close())
     );
+    const channels = channelsOf(db);
+    const scheduler = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        startScheduler({ board: board.team, channels, db, log })
+      ),
+      (started) => Effect.sync(started.close)
+    );
     return {
       ...stores,
       accounts,
       board: board.team,
+      channels,
       models,
       preview,
       provider,
       runner,
+      scheduler,
     };
   })
 );

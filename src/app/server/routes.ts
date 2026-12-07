@@ -1,5 +1,6 @@
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { WEBHOOK_PATH, webhookAnswer } from "../../board/server/api.ts";
 import { BoardRoutes } from "../../board/server/routes.ts";
 import { Auth } from "../../identity/server/auth.ts";
 import { IdentityRoutes } from "../../identity/server/routes.ts";
@@ -46,6 +47,26 @@ const FactoryRoutes = Layer.unwrap(
   })
 );
 
+/** The webhooks of the channels, for other systems: the key of a webhook signs a request in, not a session. */
+const WebhookRoutes = Layer.unwrap(
+  Effect.gen(function* () {
+    const factory = yield* Factory;
+    return HttpRouter.add(
+      "POST",
+      `${WEBHOOK_PATH}/:id`,
+      Effect.gen(function* () {
+        const { id = "" } = yield* HttpRouter.params;
+        const web = yield* HttpServerRequest.toWeb(
+          yield* HttpServerRequest.HttpServerRequest
+        ).pipe(Effect.orDie);
+        return HttpServerResponse.fromWeb(
+          yield* Effect.promise(() => webhookAnswer(factory, web, id))
+        );
+      })
+    );
+  })
+);
+
 /** Each answer of the router has the frame headers. The pages get them in `main.ts`. */
 const FrameHeaders = HttpRouter.middleware(
   (effect) => Effect.map(effect, HttpServerResponse.setHeaders(FRAME_HEADERS)),
@@ -56,5 +77,6 @@ export const Routes = Layer.mergeAll(
   BoardRoutes,
   FactoryRoutes,
   IdentityRoutes,
+  WebhookRoutes,
   FrameHeaders
 );

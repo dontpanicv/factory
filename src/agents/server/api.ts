@@ -18,8 +18,7 @@ import type { Runs } from "./runs.ts";
 const RUNS_MAX = 200;
 
 /**
- * Save and remove agents, and `POST /agents/<name>/schedules/<index>` makes the task of a schedule now. A saved
- * agent has a model that Pi knows; its credentials can come later.
+ * Save and remove agents. A saved agent has a model that Pi knows; its credentials can come later.
  */
 export const agentsRoute = (parts: {
   readonly agents: Definitions<Agent>;
@@ -41,15 +40,6 @@ export const agentsRoute = (parts: {
     },
   });
   return async (call) => {
-    const [name, action, index] = call.path;
-    if (
-      name !== undefined &&
-      action === "schedules" &&
-      index !== undefined &&
-      call.method === "POST"
-    ) {
-      return json({ task: await parts.runner.runNow(name, Number(index)) });
-    }
     const answer = await definition(call);
     // A changed agent can take tasks that wait.
     parts.runner.tick();

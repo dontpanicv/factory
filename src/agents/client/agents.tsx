@@ -6,7 +6,6 @@ import {
   type AgentRun,
   FACTORY,
   type Overview,
-  type Schedule,
   useOverview,
 } from "../../shared/client/overview.ts";
 import { navigate, useUrl } from "../../shared/client/route.ts";
@@ -22,7 +21,6 @@ const FORM = "agent";
 const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"];
 const RUNS_SHOWN = 15;
 const COMMA = /\s*,\s*/;
-const TRAILING_SLASH = /\/$/;
 
 export const RunChip = (props: { readonly run: AgentRun }) => (
   <span class={`chip chip--${RUN_LABEL[props.run.state].chip}`}>
@@ -128,146 +126,6 @@ export const AgentSide = (props: {
   </aside>
 );
 
-interface Row extends Schedule {
-  readonly key: number;
-}
-
-const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/** The schedules of an agent: each makes a task for the agent at its times. */
-const Schedules = (props: {
-  readonly agent: Agent | null;
-  readonly channels: readonly string[];
-  readonly onRun: (index: number) => void;
-}) => {
-  const [rows, setRows] = useState<Row[]>(() =>
-    (props.agent?.schedules ?? []).map((schedule, key) => ({
-      ...schedule,
-      key,
-    }))
-  );
-  const add = () =>
-    setRows((now) => [
-      ...now,
-      {
-        channel: props.agent?.channels[0]?.replace(TRAILING_SLASH, "") ?? "",
-        cron: "0 8 * * *",
-        key: Date.now(),
-        text: "",
-        zone: zoneHere(),
-      },
-    ]);
-  const remove = (event: MouseEvent) => {
-    const key = Number((event.currentTarget as HTMLButtonElement).value);
-    setRows((now) => now.filter((row) => row.key !== key));
-  };
-  const run = (event: MouseEvent) =>
-    props.onRun(Number((event.currentTarget as HTMLButtonElement).value));
-  return (
-    <div class="stack stack--sm">
-      {rows.length === 0 ? (
-        <p class="hint">
-          No schedule. The agent works only when a task comes to its channels.
-        </p>
-      ) : null}
-      {rows.map((row, index) => {
-        const next = props.agent?.next[row.key] ?? null;
-        const saved = row.key < (props.agent?.schedules.length ?? 0);
-        return (
-          <div class="schedule" key={row.key}>
-            <label class="field">
-              <span class="label">When (cron)</span>
-              <input
-                class="input mono"
-                defaultValue={row.cron}
-                name="schedule.cron"
-                placeholder="0 8 * * *"
-                required
-              />
-            </label>
-            <label class="field">
-              <span class="label">Time zone</span>
-              <input
-                class="input"
-                defaultValue={row.zone}
-                name="schedule.zone"
-                required
-              />
-            </label>
-            <label class="field">
-              <span class="label">Task in channel</span>
-              <input
-                class="input"
-                data-suggest="channels"
-                defaultValue={row.channel}
-                name="schedule.channel"
-                placeholder="ops/checks"
-                required
-              />
-            </label>
-            <label class="field schedule__text">
-              <span class="label">The task: a title, then the details</span>
-              <textarea
-                class="textarea"
-                defaultValue={row.text}
-                name="schedule.text"
-                placeholder={
-                  "Check the logs of production for new errors\nLook at the last hour. Make a task in #pipes/dev for each new error."
-                }
-                required
-              />
-            </label>
-            <div class="schedule__end">
-              {saved ? (
-                <>
-                  <span class="hint">
-                    {next === null
-                      ? "no next run"
-                      : `next ${new Date(next).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`}
-                  </span>
-                  <button
-                    class="button button--small button--secondary"
-                    onClick={run}
-                    type="button"
-                    value={index}
-                  >
-                    Run now
-                  </button>
-                </>
-              ) : (
-                <span class="hint">save the agent to start it</span>
-              )}
-              <button
-                aria-label="Remove the schedule"
-                class="button button--small button--secondary"
-                onClick={remove}
-                type="button"
-                value={row.key}
-              >
-                Remove
-              </button>
-            </div>
-          </div>
-        );
-      })}
-      <div>
-        <button
-          class="button button--small button--secondary"
-          onClick={add}
-          type="button"
-        >
-          + Add a schedule
-        </button>
-      </div>
-      <datalist id="channels">
-        {props.channels.map((channel) => (
-          <option key={channel} value={channel} />
-        ))}
-      </datalist>
-    </div>
-  );
-};
-
 const Section = (props: {
   readonly children: preact.ComponentChildren;
   readonly hint: string;
@@ -283,40 +141,27 @@ const Section = (props: {
 );
 
 /** The form's values as an agent. */
-const agentOf = (form: FormData) => {
-  const all = (name: string) => form.getAll(name).map(String);
-  const crons = all("schedule.cron");
-  const zones = all("schedule.zone");
-  const channels = all("schedule.channel");
-  const texts = all("schedule.text");
-  return {
-    channels: [
-      ...values(form, "channels"),
-      ...String(form.get("patterns") ?? "")
-        .split(COMMA)
-        .filter((pattern) => pattern !== ""),
-    ],
-    description: String(form.get("description") ?? ""),
-    enabled: form.has("enabled"),
-    image: String(form.get("image") ?? "").trim(),
-    instructions: String(form.get("instructions") ?? ""),
-    maxTurns: Number(form.get("maxTurns")),
-    model: String(form.get("model") ?? ""),
-    name: String(form.get("name") ?? "").trim(),
-    parallel: Number(form.get("parallel")),
-    projects: values(form, "projects"),
-    resources: values(form, "resources"),
-    schedules: crons.map((cron, index) => ({
-      channel: (channels[index] ?? "").trim(),
-      cron: cron.trim(),
-      text: (texts[index] ?? "").trim(),
-      zone: (zones[index] ?? "").trim(),
-    })),
-    secrets: values(form, "secrets"),
-    skills: values(form, "skills"),
-    thinking: String(form.get("thinking") ?? ""),
-  };
-};
+const agentOf = (form: FormData) => ({
+  channels: [
+    ...values(form, "channels"),
+    ...String(form.get("patterns") ?? "")
+      .split(COMMA)
+      .filter((pattern) => pattern !== ""),
+  ],
+  description: String(form.get("description") ?? ""),
+  enabled: form.has("enabled"),
+  image: String(form.get("image") ?? "").trim(),
+  instructions: String(form.get("instructions") ?? ""),
+  maxTurns: Number(form.get("maxTurns")),
+  model: String(form.get("model") ?? ""),
+  name: String(form.get("name") ?? "").trim(),
+  parallel: Number(form.get("parallel")),
+  projects: values(form, "projects"),
+  resources: values(form, "resources"),
+  secrets: values(form, "secrets"),
+  skills: values(form, "skills"),
+  thinking: String(form.get("thinking") ?? ""),
+});
 
 interface SectionProps {
   readonly agent: Agent | null;
@@ -367,7 +212,7 @@ const RoleSection = (props: Pick<SectionProps, "agent">) => {
           name="enabled"
           type="checkbox"
         />
-        It takes tasks and runs its schedules
+        It takes tasks
       </label>
     </Section>
   );
@@ -488,12 +333,6 @@ const ModelSection = (props: SectionProps) => {
   );
 };
 
-const when = (at: number) =>
-  new Date(at).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-
 /** What an agent is and what it did, to read: its work now, where its tasks come from, and its runs. */
 const Activity = (props: {
   readonly agent: Agent;
@@ -524,25 +363,6 @@ const Activity = (props: {
               key={channel}
             >{`#${channel}`}</a>
           ))}
-        </dd>
-        <dt>schedules</dt>
-        <dd>
-          {agent.schedules.length === 0 ? "none" : null}
-          {agent.schedules.map((schedule, index) => {
-            const next = agent.next[index] ?? null;
-            return (
-              <span
-                class="fact-line"
-                key={`${schedule.cron}|${schedule.channel}`}
-              >
-                <span class="mono">{schedule.cron}</span>
-                {` → #${schedule.channel}`}
-                <span class="muted">
-                  {next === null ? "" : ` · next ${when(next)}`}
-                </span>
-              </span>
-            );
-          })}
         </dd>
         <dt>model</dt>
         <dd>{`${agent.model || "none"} · ${agent.thinking}`}</dd>
@@ -664,8 +484,6 @@ const AgentEditor = (props: {
       navigate("/agents");
     }
   };
-  const runNow = (index: number) =>
-    write(() => post(`${FACTORY}/agents/${name}/schedules/${index}`));
   // Channels that the agent has and the board does not (a prefix such as `pipes/`) stay as text.
   const patterns = (agent?.channels ?? []).filter(
     (channel) => !overview.channels.includes(channel)
@@ -728,13 +546,6 @@ const AgentEditor = (props: {
               placeholder="pipes/  (pipes and all channels below it)"
             />
           </label>
-        </Section>
-        <Section hint="Each makes a task for this agent" title="Schedules">
-          <Schedules
-            agent={agent}
-            channels={overview.channels}
-            onRun={runNow}
-          />
         </Section>
         <SandboxSection agent={agent} overview={overview} />
         <Section

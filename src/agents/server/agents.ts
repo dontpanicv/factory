@@ -1,20 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { Cron, Effect, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { definitions } from "../../shared/server/database.ts";
 import { Name, names, text } from "../../shared/server/schema.ts";
 
 /** Agents: who they are, which channels they work on, and what their sandboxes get. */
-
-const Schedule = Schema.Struct({
-  /** Where the task is made. */
-  channel: Schema.String,
-  /** Five fields: minute, hour, day, month, weekday. */
-  cron: Schema.String,
-  /** The text of the task. */
-  text: Schema.String,
-  /** An IANA time zone: `Europe/Prague`. */
-  zone: text("UTC"),
-});
 
 export const Agent = Schema.Struct({
   /** Channels whose tasks it does. `pipes/` is `pipes` and all channels below it. */
@@ -38,11 +27,6 @@ export const Agent = Schema.Struct({
   projects: names,
   /** Shared resources that its sandbox can reach. */
   resources: names,
-  schedules: Schema.Array(Schedule).pipe(
-    Schema.withDecodingDefault(
-      Effect.succeed<readonly (typeof Schedule.Encoded)[]>([])
-    )
-  ),
   /** Secrets that its sandbox gets as environment variables. */
   secrets: names,
   skills: names,
@@ -61,18 +45,6 @@ export const consumes = (
       : channel === pattern
   );
 
-/** The next time of a schedule after `after`, or null when its cron or its zone is not correct. */
-export const nextRun = (
-  schedule: { readonly cron: string; readonly zone: string },
-  after: Date
-): Date | null => {
-  try {
-    return Cron.next(Cron.parseUnsafe(schedule.cron, schedule.zone), after);
-  } catch {
-    return null;
-  }
-};
-
 /** The thinking levels of Pi. */
 const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"];
 const MODEL = /^[^/\s]+\/\S+$/;
@@ -89,16 +61,6 @@ const check = (agent: Agent) => {
     if (!(Number.isInteger(count) && count >= 1)) {
       throw new Error(
         "The tool rounds and the tasks at one time are whole numbers, 1 or more."
-      );
-    }
-  }
-  for (const schedule of agent.schedules) {
-    if (schedule.channel.trim() === "" || schedule.text.trim() === "") {
-      throw new Error("A schedule needs a channel and the text of its task.");
-    }
-    if (nextRun(schedule, new Date()) === null) {
-      throw new Error(
-        `"${schedule.cron}" in ${schedule.zone} is not a schedule. Use five fields: minute hour day month weekday.`
       );
     }
   }

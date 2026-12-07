@@ -366,6 +366,19 @@ const MainHead = (props: {
           <ChannelAgents channel={query.channel} />
         ) : null}
         <span class="spacer" />
+        {oneChannel ? (
+          <a
+            aria-current={query.setup ? "page" : undefined}
+            aria-label="Schedules & webhooks"
+            class={`button button--small ${query.setup ? "button--primary" : "button--secondary"}`}
+            href={boardHref(query, { setup: !query.setup, thread: null })}
+            title="The schedules and webhooks that make tasks in this channel"
+          >
+            {"\u2699\uFE0E"}
+            {/* A pane makes the column narrow: then the icon stays, and the words go. */}
+            <span class="col-head__setup-label">Schedules & webhooks</span>
+          </a>
+        ) : null}
         <span
           class={`live live--${props.connection}`}
           title="Board events come in as they happen"

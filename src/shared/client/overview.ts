@@ -8,13 +8,6 @@ import { get } from "./api.ts";
 
 export const FACTORY = "/api/factory";
 
-export interface Schedule {
-  readonly channel: string;
-  readonly cron: string;
-  readonly text: string;
-  readonly zone: string;
-}
-
 export type RunState =
   | "blocked"
   | "done"
@@ -51,12 +44,9 @@ export interface Agent {
   readonly maxTurns: number;
   readonly model: string;
   readonly name: string;
-  /** The next time of each schedule. */
-  readonly next: readonly (number | null)[];
   readonly parallel: number;
   readonly projects: readonly string[];
   readonly resources: readonly string[];
-  readonly schedules: readonly Schedule[];
   readonly secrets: readonly string[];
   readonly skills: readonly string[];
   readonly thinking: string;

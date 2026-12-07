@@ -89,7 +89,9 @@ export const flowOf = (
     const parent = byId.get(task.labels["factory.from"] ?? "");
     if (parent === undefined) {
       const source =
-        task.labels["factory.schedule"] === undefined ? "people" : "schedule";
+        ["schedule", "webhook"].find(
+          (kind) => task.labels[`factory.${kind}`] !== undefined
+        ) ?? "people";
       sources.add(source);
       add(`source:${source}`, node, task.id);
     } else {

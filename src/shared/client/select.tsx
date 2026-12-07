@@ -84,7 +84,11 @@ export const Select = (props: {
   const choose = (next: string) => {
     setValue(next);
     setOpen(false);
-    // The form hears a change, as from its other fields.
+    // The form hears a change, as from its other fields, and reads the new value at once: before the next render.
+    const input = root.current?.querySelector("input");
+    if (input) {
+      input.value = next;
+    }
     root.current?.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const toggle = () => (open ? setOpen(false) : show());

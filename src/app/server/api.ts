@@ -8,6 +8,8 @@ import {
 } from "../../agents/server/api.ts";
 import type { Runner } from "../../agents/server/runner.ts";
 import type { Stores } from "../../agents/server/stores.ts";
+import { channelsRoute } from "../../board/server/api.ts";
+import type { Channel, Scheduler } from "../../board/server/channels.ts";
 import { flowRoute } from "../../flow/server/api.ts";
 import { projectsRoute } from "../../projects/server/api.ts";
 import { resourceStates, resourcesRoute } from "../../sandbox/server/api.ts";
@@ -16,6 +18,7 @@ import {
   type SandboxProvider,
 } from "../../sandbox/server/sandbox.ts";
 import { secretsRoute } from "../../secrets/server/api.ts";
+import type { Definitions } from "../../shared/server/database.ts";
 import {
   type Call,
   json,
@@ -35,27 +38,26 @@ export const FACTORY_PATH = "/api/factory";
 export interface FactoryParts extends Stores {
   readonly accounts: ModelAccounts;
   readonly board: Board;
+  /** The setup of the channels: their schedules and webhooks. */
+  readonly channels: Definitions<Channel>;
   readonly models: Models;
   /** Where a browser opens a port of a task's sandbox, with `{task}` and `{port}`. Null: no preview. */
   readonly preview: string | null;
   readonly provider: SandboxProvider;
   readonly runner: Runner;
+  readonly scheduler: Scheduler;
 }
 
 /** All definitions with their state now: what the pages show. */
 const overview =
   (parts: FactoryParts): Route =>
   async () => {
-    const { agents, board, models, projects, provider, runner, runs } = parts;
-    const next = runner.nextRuns();
+    const { agents, board, models, projects, provider, runs } = parts;
     return json({
       agents: agents.list().map((agent) => ({
         ...agent,
         last: runs.list({ agent: agent.name }, 1)[0] ?? null,
         live: runs.list({ agent: agent.name, live: true }),
-        next: agent.schedules.map(
-          (_schedule, index) => next[`${agent.name}|${index}`] ?? null
-        ),
       })),
       channels: (await board.channels()).channels.map(
         (channel) => channel.path
@@ -78,6 +80,7 @@ export const routesOf = (parts: FactoryParts): Record<string, Route> => ({
   "": overview(parts),
   accounts: accountsRoute(parts.accounts),
   agents: agentsRoute(parts),
+  channels: channelsRoute(parts),
   flow: flowRoute(parts),
   projects: projectsRoute(parts.projects),
   resources: resourcesRoute(parts),

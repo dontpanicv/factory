@@ -18,7 +18,7 @@ const finish = async (
   });
 };
 
-test("the flow counts each way of the tasks, with the rework and the ends", async ({
+test("the flow counts each way of the tasks, from people, schedules and webhooks, with the rework and the ends", async ({
   request,
 }) => {
   const factory = api(request);
@@ -49,6 +49,10 @@ test("the flow counts each way of the tasks, with the rework and the ends", asyn
   const asked = await task(factory, dev as string, "A person asks");
   await finish(factory, asked, "fail");
   await task(factory, dev as string, "Still open");
+  const alarm = await task(factory, ops as string, "Alarm of a monitor", {
+    "factory.webhook": "monitor",
+  });
+  await finish(factory, alarm, "complete");
 
   const flow = (await factory.get(`${FACTORY}/flow`, { days: 1 })).body;
   const ways = Object.fromEntries(
@@ -66,10 +70,12 @@ test("the flow counts each way of the tasks, with the rework and the ends", asyn
     "channel:dev > channel:review": 2,
     "channel:dev > end:failed": 1,
     "channel:ops > channel:dev": 1,
+    "channel:ops > end:done": 1,
     "channel:review > channel:dev": 1,
     "channel:review > end:done": 1,
     "source:people > channel:dev": 2,
     "source:schedule > channel:ops": 1,
+    "source:webhook > channel:ops": 1,
   });
   const node = flow.nodes.find(
     (one: { id: string }) => one.id === `channel:${dev}`

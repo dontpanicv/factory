@@ -347,39 +347,8 @@
   border-color: var(--accent);
 }
 
-.schedule {
-  display: grid;
-  grid-template-columns: 150px 170px minmax(140px, 1fr);
-  gap: var(--space-3);
-  padding: var(--space-3);
-  background: var(--canvas);
-  border: 1px solid var(--line);
-}
-
-.schedule__text,
-.schedule__end {
-  grid-column: 1 / -1;
-}
-
-.schedule__end {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  justify-content: flex-end;
-}
-
-.schedule__end .hint {
-  margin-right: auto;
-}
-
 .card .textarea {
   min-height: 140px;
-}
-
-.card .schedule .textarea {
-  min-height: 72px;
-  font-family: var(--font-sans);
-  font-size: var(--text-md);
 }
 
 .card .empty {
@@ -795,10 +764,6 @@ a:hover > .flow-node .flow-node__shadow {
 
 @media (max-width: 900px) {
   .editor {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .schedule {
     grid-template-columns: minmax(0, 1fr);
   }
 
