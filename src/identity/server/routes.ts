@@ -1,7 +1,8 @@
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { Settings } from "../../shared/server/config.ts";
-import { Auth } from "./auth.ts";
+import { PREVIEW_SIGN_IN } from "../../sandbox/server/preview.ts";
+import { Settings, type SettingsShape } from "../../shared/server/config.ts";
+import { Auth, cookieOf, isLocalHost, LOCAL_COOKIE } from "./auth.ts";
 
 /** The endpoints of the sign-in: the session, the Better Auth endpoints, and the start of the Google sign-in. */
 
@@ -19,11 +20,7 @@ const session = Effect.gen(function* () {
       {
         error:
           auth.mode === "local"
-            ? {
-                code: "local_only",
-                message:
-                  "Factory runs in local mode. Open it on this computer (localhost).",
-              }
+            ? localError(web.headers)
             : { code: "unauthorized", message: "Sign in first." },
         mode: auth.mode,
         workspaceDomain:
@@ -35,6 +32,85 @@ const session = Effect.gen(function* () {
     );
   }
   return HttpServerResponse.jsonUnsafe({ mode: auth.mode, user });
+});
+
+/** Why local mode has no session: a foreign host name, or no sign-in yet in this browser. */
+const localError = (headers: Headers) =>
+  isLocalHost(headers.get("host"))
+    ? {
+        code: "local_sign_in",
+        message:
+          "Factory runs in local mode. Open the sign-in link that Factory wrote in its log when it started.",
+      }
+    : {
+        code: "local_only",
+        message:
+          "Factory runs in local mode. Open it on this computer (localhost).",
+      };
+
+const LOCAL_COOKIE_AGE_SECONDS = 400 * 24 * 60 * 60;
+const ESCAPE = /[.*+?^${}()|[\]\\]/g;
+
+/** True when the address is a preview of a sandbox: `{task}-{port}` in the preview template. */
+const isPreview = (settings: SettingsShape, address: URL) =>
+  Option.isSome(settings.preview) &&
+  new RegExp(
+    `^${settings.preview.value.url
+      .replace(ESCAPE, "\\$&")
+      .replace("\\{task\\}", "[a-z0-9]+")
+      .replace("\\{port\\}", "\\d{1,5}")}$`
+  ).test(address.origin);
+
+/**
+ * Local mode: the sign-in link sets the token cookie. With `next` it goes on to that page of Factory, or to
+ * a preview, which then keeps the token in a cookie of its own host. A signed-in browser needs no token in
+ * the link: the preview sends it here.
+ */
+const localSignIn = Effect.gen(function* () {
+  const auth = yield* Auth;
+  const settings = yield* Settings;
+  const web = yield* toWeb(yield* HttpServerRequest.HttpServerRequest);
+  if (auth.mode !== "local") {
+    return HttpServerResponse.text("Not found.", { status: 404 });
+  }
+  const url = new URL(web.url);
+  const given = url.searchParams.get("token");
+  const token = auth.isLocalToken(given)
+    ? given
+    : cookieOf(web.headers, LOCAL_COOKIE);
+  const headers = new Headers({ "referrer-policy": "no-referrer" });
+  if (token === null || !auth.isLocalToken(token)) {
+    headers.set("location", "/login");
+    return HttpServerResponse.fromWeb(
+      new Response(null, { headers, status: 303 })
+    );
+  }
+  if (given !== null) {
+    const secure = url.protocol === "https:" ? "; Secure" : "";
+    headers.append(
+      "set-cookie",
+      `${LOCAL_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${LOCAL_COOKIE_AGE_SECONDS}${secure}`
+    );
+  }
+  const next = URL.parse(url.searchParams.get("next") ?? "/", settings.baseUrl);
+  const back = new URL(settings.baseUrl);
+  if (next !== null && isPreview(settings, next)) {
+    const there = new URL(PREVIEW_SIGN_IN, next.origin);
+    there.searchParams.set("token", token);
+    there.searchParams.set("next", `${next.pathname}${next.search}`);
+    headers.set("location", there.href);
+  } else {
+    // Only a page of Factory itself: never an address of a different host.
+    headers.set(
+      "location",
+      next !== null && next.origin === back.origin
+        ? `${next.pathname}${next.search}`
+        : "/"
+    );
+  }
+  return HttpServerResponse.fromWeb(
+    new Response(null, { headers, status: 303 })
+  );
 });
 
 const betterAuth = Effect.gen(function* () {
@@ -83,5 +159,6 @@ const googleSignIn = Effect.gen(function* () {
 export const IdentityRoutes = Layer.mergeAll(
   HttpRouter.add("GET", "/api/session", session),
   HttpRouter.add("*", "/api/auth/*", betterAuth),
-  HttpRouter.add("GET", "/login/google", googleSignIn)
+  HttpRouter.add("GET", "/login/google", googleSignIn),
+  HttpRouter.add("GET", "/login/local", localSignIn)
 );

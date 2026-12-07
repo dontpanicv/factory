@@ -2,6 +2,10 @@ import type { Database } from "bun:sqlite";
 import { Schema } from "effect";
 import type { Secrets } from "../../secrets/server/secrets.ts";
 import { definitions } from "../../shared/server/database.ts";
+import {
+  isReservedEnv,
+  RESERVED_ENV_MESSAGE,
+} from "../../shared/server/env.ts";
 import { Name, names, text } from "../../shared/server/schema.ts";
 import type { ResourceSpec } from "./sandbox.ts";
 
@@ -30,6 +34,10 @@ const check = (resource: Resource) => {
     throw new Error(
       "A shared resource needs an image, or the name of a container that runs."
     );
+  }
+  const reserved = Object.keys(parseEnv(resource.env)).filter(isReservedEnv);
+  if (reserved.length > 0) {
+    throw new Error(`${reserved.join(", ")}: ${RESERVED_ENV_MESSAGE}`);
   }
 };
 

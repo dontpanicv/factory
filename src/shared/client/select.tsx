@@ -60,6 +60,8 @@ export const Select = (props: {
   const root = useRef<HTMLDivElement>(null);
   const typed = useRef({ at: 0, text: "" });
   const selected = props.options.findIndex((option) => option.value === value);
+  // The value that the page gives can come later than the first render (a definition that loads).
+  useEffect(() => setValue(props.value), [props.value]);
   useEffect(() => {
     if (!open) {
       return;

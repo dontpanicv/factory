@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { api, BOARD, channel, task, taskOf, unique } from "./factory.ts";
+import {
+  api,
+  BOARD,
+  channel,
+  SIGNED_IN,
+  task,
+  taskOf,
+  unique,
+} from "./factory.ts";
 
 /** The board through Factory: channels, threads, tasks and their states, schedules, files and events. */
 
@@ -222,7 +230,7 @@ test("the event feed has what happened, and the stream sends new events", async 
 
   const stop = new AbortController();
   const stream = await fetch(`${baseURL}${BOARD}/events`, {
-    headers: { accept: "text/event-stream" },
+    headers: { accept: "text/event-stream", ...SIGNED_IN },
     signal: stop.signal,
   });
   expect(stream.headers.get("content-type")).toContain("text/event-stream");

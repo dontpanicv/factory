@@ -1,7 +1,10 @@
 import { Database } from "bun:sqlite";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
-import { Context, Effect, Layer, Option, Redacted } from "effect";
+import { Config, Context, Effect, Layer, Option, Redacted } from "effect";
 import {
   type AuthSettings,
   databaseFile,
@@ -25,6 +28,8 @@ export interface AuthShape {
   readonly currentUser: (headers: Headers) => Effect.Effect<User | null>;
   /** The better-auth handler for `/api/auth/*`. Local mode has no auth endpoints. */
   readonly handler: (request: Request) => Effect.Effect<Response>;
+  /** Local mode: true when the value is the sign-in token of this Factory. Google mode: always false. */
+  readonly isLocalToken: (value: string | null) => boolean;
   readonly mode: AuthMode;
 }
 
@@ -45,21 +50,69 @@ export const isLocalHost = (host: string | null) => {
   return LOCAL_HOSTS.has(name) || name.endsWith(".localhost");
 };
 
+/** The cookie that holds the sign-in token of local mode. */
+export const LOCAL_COOKIE = "factory_local";
+const TOKEN_BYTES = 32;
+
+/** The value of a cookie of the request, or null. */
+export const cookieOf = (headers: Headers, name: string) => {
+  for (const part of (headers.get("cookie") ?? "").split(";")) {
+    const at = part.indexOf("=");
+    if (at > 0 && part.slice(0, at).trim() === name) {
+      return part.slice(at + 1).trim();
+    }
+  }
+  return null;
+};
+
+/**
+ * The sign-in token of local mode: `FACTORY_LOCAL_TOKEN`, or a key file that Factory makes in its data
+ * directory. A sandbox can reach this computer's localhost (OrbStack, Docker Desktop), so a local host name
+ * alone does not prove that the person at this computer asks. The token does: only that person has it.
+ */
+const localToken = (dataDir: string) =>
+  Effect.gen(function* () {
+    const fromEnv = yield* Config.option(Config.String("FACTORY_LOCAL_TOKEN"));
+    if (Option.isSome(fromEnv) && fromEnv.value.trim() !== "") {
+      return fromEnv.value.trim();
+    }
+    const file = join(dataDir, "local.key");
+    if (!existsSync(file)) {
+      mkdirSync(dataDir, { recursive: true });
+      writeFileSync(file, randomBytes(TOKEN_BYTES).toString("base64url"), {
+        mode: 0o600,
+      });
+    }
+    return readFileSync(file, "utf8").trim();
+  });
+
 /**
  * Local mode, when Google sign-in is not configured. The server listens on 127.0.0.1 only, and a request
- * must name a local host (this also stops DNS rebinding). There is no sign-in.
+ * must name a local host (this also stops DNS rebinding) and carry the sign-in token in its cookie. The
+ * person signs in one time with the link that Factory logs at its start.
  */
-const localAuth = (name: string): AuthShape => ({
-  currentUser: (headers) =>
-    Effect.succeed(
-      isLocalHost(headers.get("host"))
-        ? { email: name, id: "local", image: null, local: true, name }
-        : null
-    ),
-  handler: () =>
-    Effect.succeed(new Response("Local mode has no sign-in.", { status: 404 })),
-  mode: "local",
-});
+const localAuth = (name: string, token: string): AuthShape => {
+  const expected = Buffer.from(token);
+  const isLocalToken = (value: string | null) => {
+    const given = Buffer.from(value ?? "");
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  };
+  return {
+    currentUser: (headers) =>
+      Effect.succeed(
+        isLocalHost(headers.get("host")) &&
+          isLocalToken(cookieOf(headers, LOCAL_COOKIE))
+          ? { email: name, id: "local", image: null, local: true, name }
+          : null
+      ),
+    handler: () =>
+      Effect.succeed(
+        new Response("Local mode has no sign-in.", { status: 404 })
+      ),
+    isLocalToken,
+    mode: "local",
+  };
+};
 
 const googleAuth = (
   settings: AuthSettings,
@@ -158,6 +211,7 @@ const googleAuth = (
       currentUser,
       handler: (request: Request) =>
         Effect.promise(() => auth.handler(request)),
+      isLocalToken: () => false,
       mode: "google",
     } satisfies AuthShape;
   });
@@ -173,6 +227,12 @@ export const AuthLive = Layer.effect(
           databaseFile(settings),
           Option.isSome(settings.preview)
         )
-      : localAuth(settings.localUser);
+      : yield* Effect.gen(function* () {
+          const token = yield* localToken(settings.dataDir);
+          yield* Effect.logInfo(
+            `Local mode: sign in with ${settings.baseUrl}/login/local?token=${token}`
+          );
+          return localAuth(settings.localUser, token);
+        });
   })
 );

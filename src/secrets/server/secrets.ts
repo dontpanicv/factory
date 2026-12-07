@@ -7,6 +7,10 @@ import {
 } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  isReservedEnv,
+  RESERVED_ENV_MESSAGE,
+} from "../../shared/server/env.ts";
 
 /**
  * Secrets: credentials by the name of an environment variable. A value never leaves the server,
@@ -132,6 +136,9 @@ export const secretsOf = (db: Database, { open, seal }: Sealer): Secrets => {
         throw new Error(
           "A secret has the name of an environment variable: GITHUB_TOKEN."
         );
+      }
+      if (isReservedEnv(name)) {
+        throw new Error(RESERVED_ENV_MESSAGE);
       }
       if (secret === "") {
         throw new Error("A secret needs a value.");

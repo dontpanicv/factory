@@ -4,6 +4,12 @@ import type { Definitions } from "./database.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** No page of a different origin may show Factory in a frame: a click there would be a click in Factory. */
+export const FRAME_HEADERS = {
+  "content-security-policy": "frame-ancestors 'none'",
+  "x-frame-options": "DENY",
+} as const;
+
 /** A state-changing request must come from the Factory origin. */
 export const crossOrigin = (request: Request, baseUrl: string) => {
   const origin = request.headers.get("origin");

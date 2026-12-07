@@ -9,6 +9,7 @@ import {
   FACTORY,
   previewOf,
   runsOf,
+  SIGNED_IN,
   task,
   taskOf,
   unique,
@@ -251,7 +252,10 @@ test("a person opens a port of the agent's sandbox while the task waits, and the
   expect(await answer.text()).toBe(`${word} /look ${new URL(page).host}`);
   // The hot reload of a development server goes through a WebSocket.
   const echo = await new Promise<string>((resolve, reject) => {
-    const socket = new WebSocket(`${page.replace(HTTP, "ws")}/socket`);
+    // Node's WebSocket takes request headers, which the DOM type does not show.
+    const socket = new WebSocket(`${page.replace(HTTP, "ws")}/socket`, {
+      headers: SIGNED_IN,
+    } as unknown as string[]);
     socket.addEventListener("open", () => socket.send("hello"));
     socket.addEventListener("message", (event) => {
       resolve(String(event.data));
@@ -413,4 +417,75 @@ test("an image without bash or git fails the task with a clear reason", async ({
   expect(run.note).toContain("no bash or no git");
   expect((await taskOf(factory, id)).task.state).toBe("failed");
   await factory.del(`${FACTORY}/agents/${bare}`);
+});
+
+const IP = /\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/;
+
+test("a sandbox cannot reach the sandbox of a different task", async ({
+  request,
+}) => {
+  const factory = api(request);
+  const lone = unique("e2e-lone");
+  const desk = await channel(factory, `${room}/lone`);
+  // No shared resource: a resource's network joins the boxes that use it, as the README says.
+  await agent(factory, lone, { channels: [desk] });
+  const served = await task(
+    factory,
+    desk,
+    [
+      "Serve and wait",
+      "Run this with bash: cd /tmp && (nohup setsid python3 -m http.server 8080 > /tmp/serve.log 2>&1 < /dev/null &) && sleep 2 && hostname -i",
+      "Then call task_block with the question: My address is <the output of hostname -i>.",
+    ].join("\n")
+  );
+  const first = await ended(factory, served);
+  expect(first.state, first.note ?? "").toBe("blocked");
+  const address = (await taskOf(factory, served)).task.blocked?.reason.match(
+    IP
+  )?.[1];
+  expect(address, "The agent says the address of its sandbox.").toBeDefined();
+  // The server runs: the host reaches it through the preview.
+  const page = await request.get(await previewOf(factory, served, 8080));
+  expect(page.status()).toBe(200);
+  const tries = await task(
+    factory,
+    desk,
+    [
+      "Reach the other sandbox",
+      `Run this with bash: curl -s -m 5 -o /dev/null -w 'code=%{http_code}' http://${address}:8080/ ; echo " exit=$?"`,
+      "Answer with its output in the first line.",
+    ].join("\n")
+  );
+  const second = await ended(factory, tries);
+  expect(second.state, second.note ?? "").toBe("done");
+  const result = (await taskOf(factory, tries)).task.result ?? "";
+  expect(result).toContain("code=000");
+  expect(result).not.toContain("exit=0");
+  await factory.post(`${BOARD}/tasks/${served}/cancel`, { reason: "Cleanup" });
+  await factory.del(`${FACTORY}/agents/${lone}`);
+});
+
+test("an agent takes its task when more than a page of ready tasks waits before it", async ({
+  request,
+}) => {
+  const factory = api(request);
+  const nobody = await channel(factory, `${room}/nobody`);
+  const waiting = await Promise.all(
+    Array.from({ length: 101 }, (_, index) =>
+      task(factory, nobody, `Nobody does this ${index}`)
+    )
+  );
+  const id = await task(
+    factory,
+    inbox,
+    "After a page\nAnswer with the one word: found"
+  );
+  const run = await ended(factory, id);
+  expect(run.state, run.note ?? "").toBe("done");
+  expect((await taskOf(factory, id)).task.result).toContain("found");
+  await Promise.all(
+    waiting.map((one) =>
+      factory.post(`${BOARD}/tasks/${one}/cancel`, { reason: "Cleanup" })
+    )
+  );
 });

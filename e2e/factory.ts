@@ -5,6 +5,13 @@ import { type APIRequestContext, expect } from "@playwright/test";
 export const BOARD = "/api/board";
 export const FACTORY = "/api/factory";
 
+/** The sign-in token of local mode: the test instance gets it, and each request of the tests has it as its cookie. */
+export const LOCAL_TOKEN =
+  process.env.FACTORY_E2E_LOCAL_TOKEN ?? "e2e-local-sign-in-token";
+export const SIGNED_IN = { cookie: `factory_local=${LOCAL_TOKEN}` };
+/** For a request context that must not be signed in: it replaces the cookie of `SIGNED_IN`. */
+export const NOT_SIGNED_IN = { cookie: "" };
+
 /** A name that no earlier run of the tests used: the tests can run again on the same instance. */
 export const unique = (name: string) =>
   `${name}-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;

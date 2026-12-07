@@ -72,11 +72,15 @@ export const resourcesRoute = (parts: Parts): Route => {
     if (resource === null) {
       return problem(404, "not_found", "No such resource.");
     }
-    // A start makes a new container, so a saved change applies.
     const spec = resourceSpec(resource, secrets);
-    await provider.resourceDown(spec);
     if (action === "start") {
+      // A start with changed settings makes a new container, so a saved change applies.
       await provider.resourceUp(spec);
+    } else if (action === "stop") {
+      // A stop keeps the container and its data.
+      await provider.resourceStop(spec);
+    } else {
+      return problem(400, "bad_action", "A resource action is start or stop.");
     }
     return json({ ok: true });
   };

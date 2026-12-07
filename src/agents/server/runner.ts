@@ -14,7 +14,7 @@ import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createCodingTools } from "@earendil-works/pi-durable/tools";
 import { Connection, RemoteExecutionEnv } from "@earendil-works/pi-env";
-import type { Board } from "@vercel/board";
+import type { Board, MessageView } from "@vercel/board";
 import { resourceSpec } from "../../sandbox/server/resources.ts";
 import type { SandboxProvider } from "../../sandbox/server/sandbox.ts";
 import { type Agent, consumes, nextRun } from "./agents.ts";
@@ -48,6 +48,9 @@ const EVENT_SETTLE_MS = 250;
 const THREAD_LIMIT = 200;
 const RESULT_MAX = 200;
 const LIVE_MAX = 1000;
+/** The ready tasks that the runner reads at one time, and the most pages in one round. */
+const READY_PAGE = 100;
+const READY_PAGES_MAX = 50;
 /** What an agent reads first when a task that it gave to a person comes back to it. */
 const CONTINUED =
   "The task continues: a person gave it back to you. Your sandbox is the one that you had, with its files and its processes, unless Factory removed it: then it is new, with fresh checkouts. This is the task with its thread as it is now.";
@@ -137,6 +140,8 @@ export const startRunner = async (options: {
   } = stores;
   const log = options.log ?? (() => undefined);
   const live = new Map<string, Live>();
+  /** True while Factory stops: the waits of the live runs end then, and the runs stay live for the next process. */
+  let closing = false;
   const contexts = new Map<number, RunContext>();
   const envs = new Map<number, ExecutionEnv>();
   const registry = createRegistry();
@@ -353,6 +358,25 @@ export const startRunner = async (options: {
     }
   };
 
+  /** A run that could not work: the task goes to a person. While Factory stops, the run stays live for the next process. */
+  const failed = async (run: Run, runContext: RunContext, error: unknown) => {
+    if (closing) {
+      return;
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    end(run.id, "error", reason);
+    // A new claim of the same agent would only fail again.
+    try {
+      await runContext.me.reply(
+        run.taskId,
+        `The run could not work: ${reason}`
+      );
+      await runContext.held.fail(firstLine(reason));
+    } catch {
+      // The claim is over: the board has the task's state.
+    }
+  };
+
   const drive = async (run: Run, entry: Live) => {
     const agent = agentStore.get(run.agent);
     if (agent === null || run.claim === null) {
@@ -403,15 +427,7 @@ export const startRunner = async (options: {
       const settled = await submission.wait(context);
       await conclude(run, entry, runContext, conversation, settled);
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      end(run.id, "error", reason);
-      // The task goes to a person: a new claim of the same agent would only fail again.
-      try {
-        await me.reply(run.taskId, `The run could not work: ${reason}`);
-        await held.fail(firstLine(reason));
-      } catch {
-        // The claim is over: the board has the task's state.
-      }
+      await failed(run, runContext, error);
     }
   };
 
@@ -458,18 +474,13 @@ export const startRunner = async (options: {
       : null;
   };
 
-  /** Give the ready tasks to the agents that do their channels and have time. */
-  const assign = async () => {
-    const agents = agentStore.list().filter((agent) => agent.enabled);
-    if (agents.length === 0) {
-      return;
-    }
-    const busy = new Map<string, number>();
-    for (const run of runs.list({ live: true }, LIVE_MAX)) {
-      busy.set(run.agent, (busy.get(run.agent) ?? 0) + 1);
-    }
-    const page = await board.tasks.list({ limit: 100, state: "ready" });
-    for (const { message } of page.tasks) {
+  /** Claim the tasks of a page for the agents that do their channels and have time. */
+  const take = async (
+    messages: readonly MessageView[],
+    agents: readonly Agent[],
+    busy: Map<string, number>
+  ) => {
+    for (const message of messages) {
       // A task with the label `factory.agent` is for that agent, in any channel.
       const wanted = message.labels["factory.agent"];
       const agent = agents.find(
@@ -517,6 +528,40 @@ export const startRunner = async (options: {
         `run ${run.id}: ${agent.name} takes #${message.id} in #${message.channel}`
       );
       launch({ ...run, conversationId: kept });
+    }
+  };
+
+  /** Give the ready tasks to the agents that do their channels and have time. */
+  const assign = async () => {
+    const agents = agentStore.list().filter((agent) => agent.enabled);
+    if (agents.length === 0) {
+      return;
+    }
+    const busy = new Map<string, number>();
+    for (const run of runs.list({ live: true }, LIVE_MAX)) {
+      busy.set(run.agent, (busy.get(run.agent) ?? 0) + 1);
+    }
+    // All ready tasks, page by page: tasks that no agent takes must not hide the ones after them.
+    let after: string | undefined;
+    for (let page = 0; page < READY_PAGES_MAX; page += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: each page needs the cursor of the page before it.
+      const ready = await board.tasks.list({
+        ...(after === undefined ? {} : { after }),
+        limit: READY_PAGE,
+        state: "ready",
+      });
+      await take(
+        ready.tasks.map((one) => one.message),
+        agents,
+        busy
+      );
+      const free = agents.some(
+        (agent) => (busy.get(agent.name) ?? 0) < agent.parallel
+      );
+      if (!free || ready.tasks.length < READY_PAGE || ready.cursor === after) {
+        return;
+      }
+      after = ready.cursor;
     }
   };
 
@@ -663,6 +708,7 @@ export const startRunner = async (options: {
       return last === undefined ? null : await provider.address(boxOf(last));
     },
     close: async () => {
+      closing = true;
       events.abort();
       clearInterval(timer);
       if (settle !== null) {

@@ -25,7 +25,10 @@ const HOP_BY_HOP = [
   "transfer-encoding",
   "upgrade",
 ];
-const FACTORY_COOKIE = /^(?:__Secure-)?better-auth\./;
+const FACTORY_COOKIE = /^(?:(?:__Secure-)?better-auth\.|factory_local=)/;
+/** Local mode: Factory sends the browser here with its token, and the preview keeps the token in a cookie of its own host. */
+export const PREVIEW_SIGN_IN = "/.factory/sign-in";
+const LOCAL_COOKIE_AGE_SECONDS = 400 * 24 * 60 * 60;
 
 const withoutFactoryCookies = (cookie: string | null) =>
   (cookie ?? "")
@@ -39,6 +42,8 @@ export const startPreview = (options: {
   readonly address: (task: string) => Promise<string | null>;
   /** The host of Factory: previews are one level below it. */
   readonly domain: string;
+  /** Local mode: true when the value is the sign-in token of Factory. Null in Google mode. */
+  readonly isLocalToken: ((value: string | null) => boolean) | null;
   /** Starts the sign-in to Factory; `?next=` gives the address to come back to. */
   readonly login: string;
   readonly port: number;
@@ -154,8 +159,37 @@ export const startPreview = (options: {
       : new Response("The WebSocket upgrade failed.", { status: 400 });
   };
 
+  /** Local mode: keep the token in a cookie of the preview's host, and go to the page that asked for the sign-in. */
+  const signIn = (
+    request: Request,
+    isLocalToken: (value: string | null) => boolean
+  ) => {
+    const url = new URL(request.url);
+    const token = url.searchParams.get("token");
+    if (!isLocalToken(token)) {
+      return new Response("The sign-in token is not valid.", { status: 401 });
+    }
+    const next = url.searchParams.get("next") ?? "/";
+    // Only a path of this preview: never an address of a different host.
+    const path = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+    return new Response(null, {
+      headers: {
+        location: path,
+        "referrer-policy": "no-referrer",
+        "set-cookie": `factory_local=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${LOCAL_COOKIE_AGE_SECONDS}${url.protocol === "https:" ? "; Secure" : ""}`,
+      },
+      status: 303,
+    });
+  };
+
   return Bun.serve<SocketData>({
     fetch: async (request, server) => {
+      if (
+        options.isLocalToken !== null &&
+        new URL(request.url).pathname === PREVIEW_SIGN_IN
+      ) {
+        return signIn(request, options.isLocalToken);
+      }
       const found = await target(request);
       if (found instanceof Response) {
         return found;

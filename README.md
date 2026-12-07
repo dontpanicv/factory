@@ -82,11 +82,15 @@ The coding tools of an agent (`read`, `write`, `edit`, `bash`) run in a sandbox,
   environment variables, and the networks of its shared resources.
 - Factory's own secrets and the board's credentials never enter a sandbox. A sandbox gets only the secrets of its
   agent.
+- A sandbox cannot open connections to other containers: not to other sandboxes, and not to the resources of other
+  agents. A firewall in its network namespace allows only the networks of its own resources and the internet. Docker
+  networks alone do not do this (OrbStack routes between all of them). A helper container writes the rules; the
+  sandbox has no `NET_ADMIN`, so its code cannot change them.
 - `SandboxProvider` (`src/sandbox/server/sandbox.ts`) is the only part that knows Docker: it starts a box with the
   pi-env daemon in it, and starts shared resources. Another provider (a VM, a remote host) needs only these
   methods.
-- The default image `factory-sandbox:2` is built on first use (Debian with git, curl, ripgrep, jq, Python and
-  Bun); an agent can name another image, which needs bash and git.
+- The default image `factory-sandbox:3` is built on first use (Debian with git, curl, ripgrep, jq, Python, Bun and
+  iptables for the firewall); an agent can name another image, which needs bash and git.
 
 The split has three results. The code that a model writes and runs is in a box that Factory can remove. A box can
 go and the conversation stays: the agent then gets a new box with fresh checkouts. And Factory can stop and start
@@ -119,8 +123,14 @@ bun run verify           # typecheck, lint, end-to-end tests
 
 Without portless: `PORT=4310 bun src/main.ts`, then open http://localhost:4310.
 
+Local mode (without Google sign-in) needs a sign-in one time in each browser: open the link that Factory writes in
+its log at the start (`/login/local?token=...`). The token is in `local.key` in the data directory, or in
+`FACTORY_LOCAL_TOKEN`. A sandbox can reach the localhost of this computer (OrbStack, Docker Desktop), so a local host
+name alone is not enough.
+
 The tests use only the REST API of a live instance. The tests of the agents need Docker and a model with
-credentials. `FACTORY_E2E_URL=<url> bun run test` runs them against an instance that runs already.
+credentials. `FACTORY_E2E_URL=<url> bun run test` runs them against an instance that runs already
+(`FACTORY_E2E_LOCAL_TOKEN` gives its sign-in token in local mode).
 
 For Google sign-in, set the Google values in `.env` and serve Factory on a host name that Google accepts as a
 redirect (not `*.localhost`), with `FACTORY_URL` set to it.
@@ -169,12 +179,15 @@ how the run ended, the time and the steps. **Settings** (`?tab=settings`) is the
 - **Shared resources**: containers that run one time for all sandboxes (PostgreSQL, Elasticsearch, an OIDC
   server). Each has its own network, and a sandbox joins only the networks of its agent's resources. The name of
   a resource is its host name. A resource can also be a container that runs already: Factory then only lets the
-  sandboxes reach it.
+  sandboxes reach it. Stop keeps the container and its data. A change to the image, the command, the environment or
+  the secrets makes a new container: data that is not in a Docker volume of the image is lost.
 - **Skills**: instructions for one kind of work, written in Factory or uploaded as `SKILL.md`. An agent sees the
   name and the description of its skills, and reads a skill when a task needs it.
 - **Secrets**: credentials by the name of an environment variable. A sandbox gets only the secrets of its agent.
   The values are sealed in the database (AES-256-GCM) with `FACTORY_SECRET_KEY`, or with a key file that Factory
-  makes in the data directory.
+  makes in the data directory. Names that would change the host's Docker client or process are refused (`DOCKER_*`,
+  `BUILDKIT_*`, `COMPOSE_*`, `LD_*`, `DYLD_*`, `PATH`, `HOME`, `TMPDIR`, `USER`, `SHELL`, `SSH_AUTH_SOCK` and the
+  proxy variables), also in the environment of a shared resource.
 
 **Models.** A provider key is a secret with the provider's variable name (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`).
 ChatGPT subscriptions are **Model accounts** (Setup): a person adds an account with a device login (open the
@@ -234,9 +247,11 @@ The Board skill for coding agents is in `.agents/skills/board` (`bunx skills add
   account the active one, `POST /accounts/<id>/resets/<reset>` uses a usage limit reset of the account, and
   `DELETE /accounts/<id>` removes one.
 - `GET /api/session`: the signed-in person, or 401 with the sign-in mode.
-- `/api/auth/*`: Better Auth. `GET /login/google` starts the Google sign-in.
+- `/api/auth/*`: Better Auth. `GET /login/google` starts the Google sign-in. `GET /login/local?token=` is the
+  sign-in of local mode.
 
-Writes from another origin are refused. In local mode, only requests for this computer's names are accepted.
+Writes from another origin are refused. In local mode, only requests for this computer's names with the sign-in
+token are accepted. No page of a different origin can show Factory in a frame.
 
 ## Stack
 

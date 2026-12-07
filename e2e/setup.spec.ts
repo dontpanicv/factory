@@ -75,6 +75,25 @@ test("a definition with a bad name or without a needed setting is refused", asyn
     ["resources", { container: " ", image: "", name: "no-image" }],
     ["secrets", { name: "NO_VALUE", value: "" }],
     ["resources", { image: "redis:7-alpine", name: "Bad_Name" }],
+    // Names that would change the host's Docker client, which starts the containers.
+    ["secrets", { name: "DOCKER_HOST", value: "tcp://elsewhere:2375" }],
+    ["secrets", { name: "HTTPS_PROXY", value: "http://elsewhere:3128" }],
+    [
+      "resources",
+      {
+        env: "DOCKER_CONFIG=/tmp/x",
+        image: "redis:7-alpine",
+        name: "no-image",
+      },
+    ],
+    [
+      "resources",
+      {
+        env: "docker_host=tcp://x:2375",
+        image: "redis:7-alpine",
+        name: "no-image",
+      },
+    ],
   ] as const) {
     const answer = await factory.post(`${FACTORY}/${kind}`, body);
     expect(answer.status, JSON.stringify(body)).toBe(400);
@@ -88,6 +107,8 @@ test("a definition with a bad name or without a needed setting is refused", asyn
     expect(named(body.skills, name)).toBeUndefined();
   }
   expect(body.secrets).not.toContain("NO_VALUE");
+  expect(body.secrets).not.toContain("DOCKER_HOST");
+  expect(body.secrets).not.toContain("HTTPS_PROXY");
 });
 
 test("a skill is saved, changed and removed", async ({ request }) => {
@@ -147,7 +168,7 @@ test("a secret is set and listed by its name, and its value is never answered", 
   expect((await overview(factory)).secrets).not.toContain(name);
 });
 
-test("a shared resource starts, keeps running after a change, stops and is removed", async ({
+test("a shared resource starts, keeps running after a change, stops with its container, and is removed", async ({
   request,
 }) => {
   const factory = api(request);
@@ -177,7 +198,19 @@ test("a shared resource starts, keeps running after a change, stops and is remov
   expect((await factory.post(`${FACTORY}/resources/${name}/stop`)).status).toBe(
     200
   );
-  await expect.poll(state).toBe("stopped");
+  // A stop keeps the container, with its data: it has exited, and it is not gone.
+  await expect.poll(state).toBe("exited");
+  expect(
+    (await factory.post(`${FACTORY}/resources/${name}/start`)).status
+  ).toBe(200);
+  await expect.poll(state).toBe("running");
+  const unknown = await factory.post(`${FACTORY}/resources/${name}/restart`);
+  expect(unknown.status).toBe(400);
+  expect(unknown.body.error.code).toBe("bad_action");
+  // An action that Factory does not know changes nothing.
+  expect(await state()).toBe("running");
+  await factory.post(`${FACTORY}/resources/${name}/stop`);
+  await expect.poll(state).toBe("exited");
   expect(
     (await factory.post(`${FACTORY}/resources/no-such-resource/start`)).status
   ).toBe(404);

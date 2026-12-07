@@ -4,7 +4,11 @@ import { BoardRoutes } from "../../board/server/routes.ts";
 import { Auth } from "../../identity/server/auth.ts";
 import { IdentityRoutes } from "../../identity/server/routes.ts";
 import { Settings } from "../../shared/server/config.ts";
-import { crossOrigin, problem } from "../../shared/server/http.ts";
+import {
+  crossOrigin,
+  FRAME_HEADERS,
+  problem,
+} from "../../shared/server/http.ts";
 import { FACTORY_PATH, handle, routesOf } from "./api.ts";
 import { Factory } from "./factory.ts";
 
@@ -42,8 +46,15 @@ const FactoryRoutes = Layer.unwrap(
   })
 );
 
+/** Each answer of the router has the frame headers. The pages get them in `main.ts`. */
+const FrameHeaders = HttpRouter.middleware(
+  (effect) => Effect.map(effect, HttpServerResponse.setHeaders(FRAME_HEADERS)),
+  { global: true }
+);
+
 export const Routes = Layer.mergeAll(
   BoardRoutes,
   FactoryRoutes,
-  IdentityRoutes
+  IdentityRoutes,
+  FrameHeaders
 );

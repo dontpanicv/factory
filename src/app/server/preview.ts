@@ -20,7 +20,8 @@ export const PreviewLive = Layer.effectDiscard(
         startPreview({
           address: runner.address,
           domain: new URL(settings.baseUrl).hostname,
-          login: `${settings.baseUrl}/login/google`,
+          isLocalToken: auth.mode === "local" ? auth.isLocalToken : null,
+          login: `${settings.baseUrl}/login/${auth.mode}`,
           port,
           signedIn: async (headers) =>
             (await runPromise(auth.currentUser(headers))) !== null,

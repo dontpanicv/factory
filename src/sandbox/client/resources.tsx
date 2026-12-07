@@ -124,6 +124,13 @@ export const Resources = (props: {
       }
       title="shared resource"
     >
+      {resource === undefined || resource.container !== "" ? null : (
+        <div class="notice notice--warn">
+          A change to the image, the command, the environment or the secrets
+          makes a new container. Data in the container is lost, unless the image
+          keeps it in a Docker volume. Stop keeps the container and its data.
+        </div>
+      )}
       <Text
         hint={`Also its host name in the sandboxes that can reach it. Use ${NAME_HINT}.`}
         label="Name"
