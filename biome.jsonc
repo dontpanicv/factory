@@ -20,16 +20,26 @@
   },
   "javascript": { "globals": ["Bun"] },
   "linter": {
-    "domains": {
-      // The end-to-end tests of the API use Playwright Test.
-      "playwright": "all"
-    },
     "rules": {
       "correctness": {
         // Biome does not resolve the "exports" map of the effect package. tsc checks all imports.
         "noUnresolvedImports": "off"
       },
       "suspicious": {
+        // The pages use these where all current browsers have them, and a browser without one only
+        // loses a detail of the style.
+        "useBaseline": {
+          "level": "error",
+          "options": {
+            "allowProperties": [
+              "backdrop-filter",
+              "resize",
+              "scrollbar-color",
+              "scrollbar-width"
+            ],
+            "allowPropertyValues": { "display": ["contents"] }
+          }
+        },
         // A slice that imports itself through another slice is not a slice.
         "noImportCycles": "error",
         // The UI uses Preact JSX, where "class" is the native attribute name.
@@ -42,6 +52,11 @@
   },
   // The boundaries of the modular monolith (AGENTS.md, Architecture).
   "overrides": [
+    {
+      // The end-to-end tests of the API use Playwright Test.
+      "includes": ["e2e/**"],
+      "linter": { "domains": { "playwright": "all" } }
+    },
     {
       // The client runs in a browser: it reaches the server only through the REST API.
       "includes": ["src/**/client/**"],

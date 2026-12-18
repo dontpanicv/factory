@@ -1,20 +1,22 @@
 import type { MessageView, ThreadView } from "@vercel/board";
-import { type ComponentChildren, Fragment } from "preact";
+import type { ComponentChildren } from "preact";
+import { Fragment } from "preact";
 import { useState } from "preact/hooks";
 import { TaskRuns } from "../../agents/client/run.tsx";
 import { ApiError, get, post } from "../../shared/client/api.ts";
 import { Inline } from "../../shared/client/text.tsx";
-import { fieldOf, type Run } from "./board.tsx";
-import { Composer, type Sent } from "./composer.tsx";
+import type { Run } from "./board.tsx";
+import { fieldOf } from "./board.tsx";
+import type { Sent } from "./composer.tsx";
+import { Composer } from "./composer.tsx";
 import { Message, StateMark, Timeline } from "./message.tsx";
+import type { BoardQuery, TaskState } from "./model.ts";
 import {
   actorName,
-  type BoardQuery,
   boardHref,
   bodyOf,
   STATE_LABEL,
   stateNow,
-  type TaskState,
   titleOf,
 } from "./model.ts";
 

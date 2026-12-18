@@ -497,7 +497,7 @@ pre,
   font-size: 12px;
   line-height: 1.6;
   color: var(--panel-dark-ink);
-  word-break: break-word;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   background: var(--panel-dark);
   border: 1px solid var(--panel-dark-line);

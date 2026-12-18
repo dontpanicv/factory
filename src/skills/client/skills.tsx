@@ -13,9 +13,9 @@ import type { Overview, Skill } from "../../shared/client/overview.ts";
 
 /** The Skills tab of Setup: instructions for one kind of work. */
 
-const FRONT_MATTER = /^---\n([\s\S]*?)\n---\n?/;
-const FRONT_NAME = /^name:\s*(.*)$/m;
-const FRONT_DESCRIPTION = /^description:\s*(.*)$/m;
+const FRONT_MATTER = /^---\n(?<front>[\s\S]*?)\n---\n?/u;
+const FRONT_NAME = /^name:\s*(?<value>.*)$/mu;
+const FRONT_DESCRIPTION = /^description:\s*(?<value>.*)$/mu;
 
 /** The parts of a SKILL.md file: its name and description from the front matter, and the text. */
 const skillOf = (text: string): Skill => {

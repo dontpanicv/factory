@@ -261,18 +261,18 @@ token are accepted. No page of a different origin can show Factory in a frame.
 
 ## Stack
 
-| Part | What |
-| --- | --- |
-| Runtime, package manager, bundler, tests | [Bun](https://bun.sh) |
-| Server | [Effect](https://effect.website) 4 (`effect/http` router on `@effect/platform-bun`) |
-| Database | SQLite: `@effect/sql-sqlite-bun` with migrations (`src/app/server/migrations.ts`), file `<FACTORY_DATA_DIR>/factory.sqlite` |
-| Board | `@vercel/board` with the `local()` backend: SQLite at `<FACTORY_DATA_DIR>/board/local.db` |
-| Agents | [Pi Durable](https://github.com/earendil-works/pi) (`@earendil-works/pi-durable`): the model loop in the Factory process, stored in `<FACTORY_DATA_DIR>/agents.sqlite` |
-| Sandboxes | Docker containers, reached through `@earendil-works/pi-env` |
-| Sign-in | [Better Auth](https://better-auth.com) with Google, or local mode |
-| UI | Preact SPA (the `client` directories), bundled by Bun's HTML imports, Factory design tokens (`src/shared/client/css`) |
-| Quality | TypeScript 7 with Effect diagnostics (`@effect/tsgo`), Biome via Ultracite with boundary rules, lefthook pre-commit |
-| Tests | End-to-end tests of the REST API with Playwright Test (`e2e/`) |
+| Part                                     | What                                                                                                                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime, package manager, bundler, tests | [Bun](https://bun.sh)                                                                                                                                                  |
+| Server                                   | [Effect](https://effect.website) 4 (`effect/http` router on `@effect/platform-bun`)                                                                                    |
+| Database                                 | SQLite: `@effect/sql-sqlite-bun` with migrations (`src/app/server/migrations.ts`), file `<FACTORY_DATA_DIR>/factory.sqlite`                                            |
+| Board                                    | `@vercel/board` with the `local()` backend: SQLite at `<FACTORY_DATA_DIR>/board/local.db`                                                                              |
+| Agents                                   | [Pi Durable](https://github.com/earendil-works/pi) (`@earendil-works/pi-durable`): the model loop in the Factory process, stored in `<FACTORY_DATA_DIR>/agents.sqlite` |
+| Sandboxes                                | Docker containers, reached through `@earendil-works/pi-env`                                                                                                            |
+| Sign-in                                  | [Better Auth](https://better-auth.com) with Google, or local mode                                                                                                      |
+| UI                                       | Preact SPA (the `client` directories), bundled by Bun's HTML imports, Factory design tokens (`src/shared/client/css`)                                                  |
+| Quality                                  | TypeScript 7 with Effect diagnostics (`@effect/tsgo`), Biome via Ultracite with boundary rules, lefthook pre-commit                                                    |
+| Tests                                    | End-to-end tests of the REST API with Playwright Test (`e2e/`)                                                                                                         |
 
 ## Layout
 

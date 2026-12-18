@@ -3,17 +3,15 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mcp } from "@better-auth/mcp";
-import { type BetterAuthPlugin, betterAuth } from "better-auth";
+import type { BetterAuthPlugin } from "better-auth";
+import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { verifyJwsAccessToken } from "better-auth/oauth2";
 import { jwt } from "better-auth/plugins";
 import { Config, Context, Effect, Layer, Option, Redacted } from "effect";
-import {
-  type AuthSettings,
-  databaseFile,
-  Settings,
-} from "../../shared/server/config.ts";
+import type { AuthSettings } from "../../shared/server/config.ts";
+import { databaseFile, Settings } from "../../shared/server/config.ts";
 import { makeGroupAccess } from "./groups.ts";
 
 export interface User {
@@ -45,7 +43,8 @@ export class Auth extends Context.Service<Auth, AuthShape>()("factory/Auth") {}
 /** The MCP endpoint of Factory: the resource that the OAuth tokens of MCP clients are for. */
 export const MCP_PATH = "/mcp";
 
-const LOOPBACK_REDIRECT = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//;
+const LOOPBACK_REDIRECT =
+  /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//u;
 
 /**
  * An MCP client registers itself without `application_type`, and OAuth takes "web" then, which refuses
@@ -89,7 +88,7 @@ export const isLocalHost = (host: string | null) => {
 export const LOCAL_COOKIE = "factory_local";
 const TOKEN_BYTES = 32;
 
-const BEARER = /^Bearer\s+(\S+)$/i;
+const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
 
 /** The token of `Authorization: Bearer <token>`, or null. */
 const bearerOf = (headers: Headers) =>

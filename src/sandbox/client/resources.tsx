@@ -10,11 +10,8 @@ import {
   useEditor,
   values,
 } from "../../shared/client/editor.tsx";
-import {
-  FACTORY,
-  type Overview,
-  type Resource,
-} from "../../shared/client/overview.ts";
+import type { Overview, Resource } from "../../shared/client/overview.ts";
+import { FACTORY } from "../../shared/client/overview.ts";
 
 /** The Shared resources tab of Setup: containers that sandboxes can reach. */
 

@@ -188,7 +188,11 @@ const SUGGESTIONS_MAX = 8;
 
 /** The suggestions of an input for what it holds now: those of its `<datalist>` that have its text. */
 const suggestionsOf = (input: HTMLInputElement): Suggested | null => {
-  const list = document.getElementById(input.dataset.suggest ?? "");
+  const id = input.dataset.suggest;
+  const list =
+    id === undefined || id === ""
+      ? null
+      : document.querySelector(`#${CSS.escape(id)}`);
   if (!(list instanceof HTMLDataListElement)) {
     return null;
   }

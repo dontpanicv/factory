@@ -149,7 +149,7 @@ const ensureImage = async (image: string) => {
 /** Docker's own address ranges when `docker info` names none (Docker Engine's defaults). */
 const DOCKER_POOLS = ["172.16.0.0/12", "192.168.0.0/16"];
 const CHAIN = "FACTORY-BOX";
-const WHITESPACE = /\s+/;
+const WHITESPACE = /\s+/u;
 
 /** The address ranges of Docker's networks on this host: the default pools and the default bridge. */
 const dockerRanges = async () => {

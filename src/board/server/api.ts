@@ -1,15 +1,9 @@
 import type { Board } from "@vercel/board";
 import type { Definitions } from "../../shared/server/database.ts";
-import { json, problem, type Route } from "../../shared/server/http.ts";
-import {
-  type Channel,
-  hashOf,
-  makeTask,
-  newId,
-  newKey,
-  nextRun,
-  type Scheduler,
-} from "./channels.ts";
+import type { Route } from "../../shared/server/http.ts";
+import { json, problem } from "../../shared/server/http.ts";
+import type { Channel, Scheduler } from "./channels.ts";
+import { hashOf, makeTask, newId, newKey, nextRun } from "./channels.ts";
 
 /**
  * The setup of a channel at `/api/factory/channels/<channel>`: `GET` is its schedules and webhooks.
@@ -24,7 +18,7 @@ interface Parts {
   readonly scheduler: Scheduler;
 }
 
-const BEARER = /^Bearer\s+/i;
+const BEARER = /^Bearer\s+/iu;
 
 export const WEBHOOK_PATH = "/api/webhooks";
 

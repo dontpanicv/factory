@@ -1,6 +1,7 @@
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
-import { Config, Context, Effect, Layer, Option, type Redacted } from "effect";
+import type { Redacted } from "effect";
+import { Config, Context, Effect, Layer, Option } from "effect";
 
 export interface AuthSettings {
   readonly accessGroup: string;
@@ -35,7 +36,7 @@ export class Settings extends Context.Service<Settings, SettingsShape>()(
 ) {}
 
 const DEFAULT_PORT = 4310;
-const TRAILING_SLASH = /\/+$/;
+const TRAILING_SLASH = /\/+$/u;
 
 /** An empty value counts as not set. */
 const optionalString = (name: string) =>

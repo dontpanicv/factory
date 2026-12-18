@@ -30,7 +30,7 @@ const secret = `E2E_WORD_${Date.now()}`;
 const cache = unique("e2e-cache");
 const project = unique("e2e-repo");
 const skill = unique("e2e-skill");
-const HTTP = /^http/;
+const HTTP = /^http/u;
 
 test.beforeAll(async ({ request }) => {
   const factory = api(request);
@@ -462,7 +462,7 @@ test("an image without bash or git fails the task with a clear reason", async ({
   await factory.del(`${FACTORY}/agents/${bare}`);
 });
 
-const IP = /\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/;
+const IP = /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/u;
 
 test("a sandbox cannot reach the sandbox of a different task", async ({
   request,
@@ -485,7 +485,7 @@ test("a sandbox cannot reach the sandbox of a different task", async ({
   expect(first.state, first.note ?? "").toBe("blocked");
   const address = (await taskOf(factory, served)).task.blocked?.reason.match(
     IP
-  )?.[1];
+  )?.[0];
   expect(address, "The agent says the address of its sandbox.").toBeDefined();
   // The server runs: the host reaches it through the preview.
   const page = await request.get(await previewOf(factory, served, 8080));

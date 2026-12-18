@@ -1,5 +1,6 @@
 import type { Board, MessageView } from "@vercel/board";
-import { type Agent, consumes } from "../../agents/server/agents.ts";
+import type { Agent } from "../../agents/server/agents.ts";
+import { consumes } from "../../agents/server/agents.ts";
 import type { Run } from "../../agents/server/runs.ts";
 
 /**
@@ -46,7 +47,7 @@ const EDGE_TASKS = 5;
 const PAGE = 100;
 const PAGES_MAX = 30;
 
-const CHANNEL_NODE = /^channel:/;
+const CHANNEL_NODE = /^channel:/u;
 
 const median = (values: number[]) => {
   if (values.length === 0) {
@@ -111,16 +112,18 @@ export const flowOf = (
     }
   }
   const nodes: FlowNode[] = [
-    ...[...sources].toSorted().map((source) => ({
-      agents: [],
-      id: `source:${source}`,
-      kind: "source" as const,
-      label: source,
-      medianRunMs: null,
-      medianWaitMs: null,
-      open: 0,
-      total: 0,
-    })),
+    ...[...sources]
+      .toSorted((a, b) => a.localeCompare(b))
+      .map((source) => ({
+        agents: [],
+        id: `source:${source}`,
+        kind: "source" as const,
+        label: source,
+        medianRunMs: null,
+        medianWaitMs: null,
+        open: 0,
+        total: 0,
+      })),
     ...[...channels].map(([path, list]) => ({
       agents: agents
         .filter((agent) => agent.enabled && consumes(agent, path))

@@ -13,5 +13,5 @@ export const names = Schema.Array(Schema.String).pipe(
 
 /** A name is also a host name, a directory and a part of a container name. */
 export const Name = Schema.String.check(
-  Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,39}$/)
+  Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,39}$/u)
 );

@@ -1,4 +1,5 @@
-import { json, type Route } from "../../shared/server/http.ts";
+import type { Route } from "../../shared/server/http.ts";
+import { json } from "../../shared/server/http.ts";
 import type { Secrets } from "./secrets.ts";
 
 /** `POST /secrets` sets a secret and `DELETE /secrets/<name>` removes one. No endpoint answers a value. */

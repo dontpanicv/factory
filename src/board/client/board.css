@@ -354,13 +354,13 @@
   background: var(--canvas);
 }
 
-.message__table tr:last-child td {
-  border-bottom: 0;
-}
-
 .message__table td:first-child {
   font-weight: 600;
   white-space: nowrap;
+}
+
+.message__table tr:last-child td {
+  border-bottom: 0;
 }
 
 /* An item of a list: its mark hangs to the left of its text. */

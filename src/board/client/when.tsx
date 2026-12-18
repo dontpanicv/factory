@@ -1,4 +1,5 @@
-import { type Option, Select } from "../../shared/client/select.tsx";
+import type { Option } from "../../shared/client/select.tsx";
+import { Select } from "../../shared/client/select.tsx";
 
 /**
  * When a schedule runs, in words a person picks: every day at 08:00, Monday to Friday, on chosen
@@ -39,9 +40,9 @@ const DAYS = [
   ["6", "Sat"],
   ["0", "Sun"],
 ] as const;
-const NUMBER = /^\d{1,2}$/;
-const DAY_LIST = /^[0-7](,[0-7])*$/;
-const SPACES = /\s+/;
+const NUMBER = /^\d{1,2}$/u;
+const DAY_LIST = /^[0-7](?:,[0-7])*$/u;
+const SPACES = /\s+/u;
 
 const pad = (value: string) => value.padStart(2, "0");
 

@@ -305,17 +305,17 @@
   transform: scale(1);
 }
 
+.check input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .check:hover input {
   border-color: var(--ink);
 }
 
 .check:hover input:checked {
   border-color: var(--accent);
-}
-
-.check input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .checks {
@@ -719,16 +719,6 @@
   fill: var(--accent);
 }
 
-/* An opaque tint: a wash would let the shadow of the box show through it. */
-a:hover > .flow-node rect:not(.flow-node__shadow) {
-  fill: color-mix(in srgb, var(--accent) 10%, var(--paper));
-  stroke: var(--accent);
-}
-
-a:hover > .flow-node .flow-node__shadow {
-  fill: var(--accent);
-}
-
 .flow-node--source rect {
   fill: var(--canvas);
   stroke-dasharray: 5 4;
@@ -759,6 +749,16 @@ a:hover > .flow-node .flow-node__shadow {
 }
 
 .flow-count--back text {
+  fill: var(--accent);
+}
+
+/* An opaque tint: a wash would let the shadow of the box show through it. */
+a:hover > .flow-node rect:not(.flow-node__shadow) {
+  fill: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  stroke: var(--accent);
+}
+
+a:hover > .flow-node .flow-node__shadow {
   fill: var(--accent);
 }
 
@@ -1151,7 +1151,6 @@ a:hover > .flow-node .flow-node__shadow {
   min-width: 0;
   overflow: hidden;
   -webkit-line-clamp: 3;
-  line-clamp: 3;
   font-size: var(--text-md);
   font-weight: 650;
   line-height: 1.35;
@@ -1185,7 +1184,6 @@ a:hover > .flow-node .flow-node__shadow {
   margin: 2px 0 0;
   overflow: hidden;
   -webkit-line-clamp: 2;
-  line-clamp: 2;
   font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--muted);

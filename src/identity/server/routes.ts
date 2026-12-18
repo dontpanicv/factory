@@ -1,7 +1,8 @@
 import { Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { PREVIEW_SIGN_IN } from "../../sandbox/server/preview.ts";
-import { Settings, type SettingsShape } from "../../shared/server/config.ts";
+import type { SettingsShape } from "../../shared/server/config.ts";
+import { Settings } from "../../shared/server/config.ts";
 import { Auth, cookieOf, isLocalHost, LOCAL_COOKIE } from "./auth.ts";
 
 /** The endpoints of the sign-in: the session, the Better Auth endpoints, and the start of the Google sign-in. */
@@ -49,7 +50,7 @@ const localError = (headers: Headers) =>
       };
 
 const LOCAL_COOKIE_AGE_SECONDS = 400 * 24 * 60 * 60;
-const ESCAPE = /[.*+?^${}()|[\]\\]/g;
+const ESCAPE = /[.*+?^${}()|[\]\\]/gu;
 
 /** True when the address is a preview of a sandbox: `{task}-{port}` in the preview template. */
 const isPreview = (settings: SettingsShape, address: URL) =>
@@ -58,7 +59,8 @@ const isPreview = (settings: SettingsShape, address: URL) =>
     `^${settings.preview.value.url
       .replace(ESCAPE, "\\$&")
       .replace("\\{task\\}", "[a-z0-9]+")
-      .replace("\\{port\\}", "\\d{1,5}")}$`
+      .replace("\\{port\\}", "\\d{1,5}")}$`,
+    "u"
   ).test(address.origin);
 
 /**

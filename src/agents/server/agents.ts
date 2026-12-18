@@ -47,7 +47,7 @@ export const consumes = (
 
 /** The thinking levels of Pi. */
 const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"];
-const MODEL = /^[^/\s]+\/\S+$/;
+const MODEL = /^[^/\s]+\/\S+$/u;
 
 /** The settings that an agent needs to work. Throws an Error that says what is wrong. */
 const check = (agent: Agent) => {

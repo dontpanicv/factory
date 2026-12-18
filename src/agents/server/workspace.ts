@@ -2,13 +2,10 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type { Board } from "@vercel/board";
 import type { Project } from "../../projects/server/projects.ts";
-import { type Agent, consumes } from "./agents.ts";
-import {
-  instructionsOf,
-  type SkillHead,
-  skillFile,
-  skillHead,
-} from "./prompt.ts";
+import type { Agent } from "./agents.ts";
+import { consumes } from "./agents.ts";
+import type { SkillHead } from "./prompt.ts";
+import { instructionsOf, skillFile, skillHead } from "./prompt.ts";
 import type { Stores } from "./stores.ts";
 
 /**

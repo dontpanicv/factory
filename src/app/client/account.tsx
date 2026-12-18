@@ -1,6 +1,7 @@
 import { AgentPrompt } from "../../board/client/agent.tsx";
 import { Avatar } from "../../board/client/message.tsx";
-import { signOut, type User } from "../../identity/client/login.tsx";
+import type { User } from "../../identity/client/login.tsx";
+import { signOut } from "../../identity/client/login.tsx";
 import { LogOut } from "../../shared/client/icons.tsx";
 
 /** The signed-in person at the foot of the sidebars: who it is, the sign-out, and the prompt for their agent. */

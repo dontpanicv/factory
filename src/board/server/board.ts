@@ -1,9 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type Board as BoardHandle, board } from "@vercel/board";
+import type { Board as BoardHandle } from "@vercel/board";
+import { board } from "@vercel/board";
 import { local } from "@vercel/board/backend-local";
 import { Context, Effect, Layer } from "effect";
-import { Auth, type User } from "../../identity/server/auth.ts";
+import type { User } from "../../identity/server/auth.ts";
+import { Auth } from "../../identity/server/auth.ts";
 import { Settings } from "../../shared/server/config.ts";
 
 /**
@@ -24,8 +26,8 @@ export class Board extends Context.Service<Board, BoardShape>()(
   "factory/Board"
 ) {}
 
-const NOT_PRINCIPAL = /[^a-z0-9@._-]+/g;
-const EDGE_DASHES = /^-+|-+$/g;
+const NOT_PRINCIPAL = /[^a-z0-9@._-]+/gu;
+const EDGE_DASHES = /^-+|-+$/gu;
 
 /** A board handle from an email or a name: `v-this-computer`. A handle has no spaces. */
 export const principalName = (value: string) =>

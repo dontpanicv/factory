@@ -4,11 +4,8 @@ import { RunPage } from "../../agents/client/run.tsx";
 import { boardQuery } from "../../board/client/model.ts";
 import { BoardPage } from "../../board/client/page.tsx";
 import { FlowPage } from "../../flow/client/flow.tsx";
-import {
-  ConsentPage,
-  LoginPage,
-  type Session,
-} from "../../identity/client/login.tsx";
+import type { Session } from "../../identity/client/login.tsx";
+import { ConsentPage, LoginPage } from "../../identity/client/login.tsx";
 import { errorText } from "../../shared/client/api.ts";
 import { followLink, navigate, useUrl } from "../../shared/client/route.ts";
 import { Suggestions } from "../../shared/client/select.tsx";

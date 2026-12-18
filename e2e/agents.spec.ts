@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { type Api, api, FACTORY, unique } from "./factory.ts";
+import type { Api } from "./factory.ts";
+import { api, FACTORY, unique } from "./factory.ts";
 
 /** The definitions of agents. The work of agents is in `work.spec.ts`; the schedules of channels in `channels.spec.ts`. */
 

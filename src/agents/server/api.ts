@@ -1,12 +1,8 @@
 import { existsSync } from "node:fs";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { Definitions } from "../../shared/server/database.ts";
-import {
-  definitionRoute,
-  json,
-  problem,
-  type Route,
-} from "../../shared/server/http.ts";
+import type { Route } from "../../shared/server/http.ts";
+import { definitionRoute, json, problem } from "../../shared/server/http.ts";
 import type { ModelAccounts } from "./accounts.ts";
 import type { Agent } from "./agents.ts";
 import { CODEX_AUTH_FILE } from "./models.ts";

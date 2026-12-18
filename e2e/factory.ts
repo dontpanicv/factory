@@ -1,4 +1,5 @@
-import { type APIRequestContext, expect } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 /** What the tests share: the REST API of Factory as short calls, and waits for what agents do. */
 

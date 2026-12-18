@@ -21,8 +21,8 @@ export interface BoardQuery {
   readonly view: BoardView;
 }
 
-const MESSAGE_ID = /^\d{1,12}$/;
-const TASK_PATH = /^\/board\/tasks\/(\d{1,12})$/;
+const MESSAGE_ID = /^\d{1,12}$/u;
+const TASK_PATH = /^\/board\/tasks\/(?<id>\d{1,12})$/u;
 
 /** The query of a board URL. `/board/tasks/<id>` is the permalink of a task. */
 export const boardQuery = (url: URL): BoardQuery => {
@@ -64,8 +64,8 @@ export const boardHref = (
   return search === "" ? "/board" : `/board?${search}`;
 };
 
-const HEADING = /^#+\s*/;
-const USER_PRINCIPAL = /^factory:(user|agent):/;
+const HEADING = /^#+\s*/u;
+const USER_PRINCIPAL = /^factory:(?:user|agent):/u;
 
 /** The first line of a message: the title of a task. */
 export const titleOf = (text: string) => {
@@ -173,9 +173,9 @@ export const STATE_MARK: Record<TaskState, string> = {
   waiting: "◌",
 };
 
-const LABEL_PAIR = /^([^=\s]+)\s*=(.*)$/;
-const TASK_REF = /^#?(\d{1,12})$/;
-const NEEDS_SEPARATOR = /[\s,]+/;
+const LABEL_PAIR = /^(?<key>[^=\s]+)\s*=(?<value>.*)$/u;
+const TASK_REF = /^#?(?<id>\d{1,12})$/u;
+const NEEDS_SEPARATOR = /[\s,]+/u;
 
 /** Labels from `kind=code, team=web`. Parts without `=` are ignored. */
 export const parseLabels = (text: string) =>
@@ -244,4 +244,4 @@ export const knownLabels = (roots: readonly MessageView[]) =>
         visibleLabels(root.labels).map(([key, value]) => `${key}=${value}`)
       )
     ),
-  ].sort();
+  ].toSorted((a, b) => a.localeCompare(b));

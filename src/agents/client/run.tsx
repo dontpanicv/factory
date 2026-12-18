@@ -1,11 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { get, post } from "../../shared/client/api.ts";
 import { ChevronDown } from "../../shared/client/icons.tsx";
-import {
-  type AgentRun,
-  FACTORY,
-  useOverview,
-} from "../../shared/client/overview.ts";
+import type { AgentRun } from "../../shared/client/overview.ts";
+import { FACTORY, useOverview } from "../../shared/client/overview.ts";
 import { Inline, Rich } from "../../shared/client/text.tsx";
 import { duration, shortAge } from "../../shared/client/time.ts";
 import { AgentSide, RunChip } from "./agents.tsx";

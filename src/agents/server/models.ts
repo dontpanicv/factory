@@ -7,7 +7,8 @@ import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import type { MutableModels } from "@earendil-works/pi-ai/models";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import lockfile from "proper-lockfile";
-import { type ModelAccounts, tokenClaims } from "./accounts.ts";
+import type { ModelAccounts } from "./accounts.ts";
+import { tokenClaims } from "./accounts.ts";
 
 /**
  * The models that agents can use: all providers that Pi knows. A provider gets its key from a

@@ -1,6 +1,7 @@
-import { expect, type PlaywrightWorkerArgs, test } from "@playwright/test";
+import type { PlaywrightWorkerArgs } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Api } from "./factory.ts";
 import {
-  type Api,
   api,
   BOARD,
   channel,

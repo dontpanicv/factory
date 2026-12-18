@@ -3,7 +3,7 @@ import "@fontsource-variable/schibsted-grotesk";
 import { render } from "preact";
 import { App } from "./app.tsx";
 
-const root = document.getElementById("app");
+const root = document.querySelector("#app");
 if (root === null) {
   throw new Error("The page has no #app element.");
 }

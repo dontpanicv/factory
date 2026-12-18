@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { del, get, post } from "../../shared/client/api.ts";
 import { Checks, values } from "../../shared/client/editor.tsx";
-import {
-  type Agent,
-  type AgentRun,
-  FACTORY,
-  type Overview,
-  useOverview,
+import type {
+  Agent,
+  AgentRun,
+  Overview,
 } from "../../shared/client/overview.ts";
+import { FACTORY, useOverview } from "../../shared/client/overview.ts";
 import { navigate, useUrl } from "../../shared/client/route.ts";
 import { Select } from "../../shared/client/select.tsx";
 import { SideFoot } from "../../shared/client/side.tsx";
@@ -21,7 +20,7 @@ import { consumes, RUN_LABEL } from "./runs.ts";
 const FORM = "agent";
 const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"];
 const RUNS_SHOWN = 15;
-const COMMA = /\s*,\s*/;
+const COMMA = /\s*,\s*/u;
 
 export const RunChip = (props: { readonly run: AgentRun }) => (
   <span class={`chip chip--${RUN_LABEL[props.run.state].chip}`}>

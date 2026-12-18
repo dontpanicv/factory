@@ -1,7 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { del, post } from "./api.ts";
-import { FACTORY, type Overview } from "./overview.ts";
+import type { Overview } from "./overview.ts";
+import { FACTORY } from "./overview.ts";
 
 /** The parts of a page that edits definitions: a list of them, and a form for the one that is open. */
 

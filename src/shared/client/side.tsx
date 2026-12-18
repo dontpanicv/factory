@@ -1,4 +1,5 @@
-import { type ComponentChildren, createContext } from "preact";
+import type { ComponentChildren } from "preact";
+import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 
 /** What the shell shows at the foot of each sidebar: who is signed in, and what they can do with it. */

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { del, errorText, get, post } from "../../shared/client/api.ts";
-import { FACTORY, type Overview } from "../../shared/client/overview.ts";
+import type { Overview } from "../../shared/client/overview.ts";
+import { FACTORY } from "../../shared/client/overview.ts";
 import { shortAge, useNow } from "../../shared/client/time.ts";
 
 /**
@@ -395,7 +396,7 @@ export const ModelAccounts = (props: {
     const { value } = event.currentTarget as HTMLButtonElement;
     return act(() => del(`${ACCOUNTS}/${encodeURIComponent(value)}`));
   };
-  const useReset = (accountId: string, resetId: string) =>
+  const applyReset = (accountId: string, resetId: string) =>
     act(() =>
       post(
         `${ACCOUNTS}/${encodeURIComponent(accountId)}/resets/${encodeURIComponent(resetId)}`
@@ -424,7 +425,7 @@ export const ModelAccounts = (props: {
                     now={now}
                     onActivate={activate}
                     onRemove={remove}
-                    onUseReset={useReset}
+                    onUseReset={applyReset}
                   />
                 ))}
               </tbody>

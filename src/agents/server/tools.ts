@@ -1,8 +1,5 @@
-import {
-  defineExtension,
-  defineTool,
-  type Extension,
-} from "@earendil-works/pi-durable";
+import type { Extension } from "@earendil-works/pi-durable";
+import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import type { Board, MessageView } from "@vercel/board";
 import { actorName, threadText } from "./prompt.ts";

@@ -9,8 +9,8 @@ import { api, FACTORY } from "./factory.ts";
 test.describe.configure({ mode: "serial" });
 
 const ACCOUNTS = `${FACTORY}/accounts`;
-const OPENAI_LOGIN = /^https:\/\/auth\.openai\.com\//;
-const USER_CODE = /\w{4}/;
+const OPENAI_LOGIN = /^https:\/\/auth\.openai\.com\//u;
+const USER_CODE = /\w{4}/u;
 
 test("the accounts show the rule of switching and if this computer has a ChatGPT login", async ({
   request,

@@ -20,9 +20,9 @@ const MAX_HEIGHT = 160;
 const TEXT_MAX = 10_000;
 const FILES_MAX = 10;
 const KIB = 1024;
-const LIST_ITEM = /^(\s*)([-*]|\d+\.)\s(.*)$/;
-const NUMBERED = /^\d+\.$/;
-const NOT_DIGITS = /\D/g;
+const LIST_ITEM = /^(?<indent>\s*)(?<marker>[-*]|\d+\.)\s(?<rest>.*)$/u;
+const NUMBERED = /^\d+\.$/u;
+const NOT_DIGITS = /\D/gu;
 const FORMAT: Record<string, string> = { b: "**", e: "`", i: "_" };
 
 /** When a message goes out: in a while or at a time, and again every so often. The board checks it. */
@@ -154,7 +154,7 @@ const LabelsPanel = (props: {
   );
 };
 
-const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
+const TIME = /^(?:[01]?\d|2[0-3]):[0-5]\d$/u;
 const TIME_LENGTH = 5;
 const DAYS_AHEAD = 14;
 const NEAR_DAYS = ["today", "tomorrow"];

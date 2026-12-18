@@ -2,16 +2,16 @@ import type { VNode } from "preact";
 
 /** Text as a page shows it: links, and the Markdown that agents write. */
 
-const MARKS = /`|\*\*/g;
+const MARKS = /`|\*\*/gu;
 /** The bars and the rules of a Markdown table, and space of more than one letter. */
-const GAPS = /(?:\s|\|(?:\s*:?-+:?\s*\|)*)+/g;
+const GAPS = /(?:\s|\|(?:\s*:?-+:?\s*\|)*)+/gu;
 
 /** A text in plain words, on one line: without the marks of Markdown. A row of a list shows it. */
 export const plain = (text: string) =>
   text.replace(MARKS, "").replace(GAPS, " ").trim();
 
 /** A URL in text, without the punctuation that ends its sentence. */
-const URL_TEXT = /https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?]/g;
+const URL_TEXT = /https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?]/gu;
 
 /**
  * A task or a thread of the board, as people and agents write it: `#12`. A number after a word for a different
@@ -19,7 +19,7 @@ const URL_TEXT = /https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?]/g;
  * shortcut: a bare `#42` that means a pull request still links to a task; read the board to know, if that is wrong too often.
  */
 const TASK_REF =
-  /(?<![\w&/#])(?<!\b(?:prs?|pull requests?|pulls?|issues?|mrs?|merge requests?|commits?)\s*)#(\d{1,12})(?!\w)/gi;
+  /(?<![\w&/#])(?<!\b(?:prs?|pull requests?|pulls?|issues?|mrs?|merge requests?|commits?)\s*)#(?<id>\d{1,12})(?!\w)/giu;
 
 /**
  * Text with its task references as links to the task. `data-thread` lets the board open the task in its
@@ -62,17 +62,18 @@ export const Linked = (props: { readonly text: string }) => {
   return <>{parts}</>;
 };
 
-const FENCE = /```[^\n]*\n([\s\S]*?)(?:```|$)/g;
-const MARKED = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/;
-const LINK = /^\[([^\]]+)\]\((.+)\)$/;
-const HEADING = /^#{1,6}\s+(.+)$/;
-const ITEM = /^\s*([-*]|\d+[.)])\s+(.+)$/;
-const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const FENCE = /```[^\n]*\n(?<code>[\s\S]*?)(?:```|$)/gu;
+const MARKED =
+  /(?<part>`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/u;
+const LINK = /^\[(?<text>[^\]]+)\]\((?<href>.+)\)$/u;
+const HEADING = /^#{1,6}\s+(?<text>.+)$/u;
+const ITEM = /^\s*(?<mark>[-*]|\d+[.)])\s+(?<item>.+)$/u;
+const TABLE_ROW = /^\s*\|.*\|\s*$/u;
 /** A line that is one strong phrase: agents use it as a heading. */
-const STRONG_LINE = /^\*\*([^*]+)\*\*:?$/;
+const STRONG_LINE = /^\*\*(?<text>[^*]+)\*\*:?$/u;
 /** `Impact: …`, `Evidence (logs, 24h): …`, `**Coverage:** …`: a subject of three words at most, then its text. */
 const LEAD =
-  /^(?:\*\*)?([A-Z][\w&/-]*(?: [\w&/-]+){0,2})( \([^)]*\))?:(?:\*\*)?\s+(\S.*)$/;
+  /^(?:\*\*)?(?<label>[A-Z][\w&/-]*(?: [\w&/-]+){0,2})(?<note> \([^)]*\))?:(?:\*\*)?\s+(?<text>\S.*)$/u;
 /** A text this short stays on the line of its subject: `Kind: code`. */
 const SHORT_LETTERS = 40;
 
@@ -119,7 +120,7 @@ export const Inline = (props: { readonly text: string }) => {
   );
 };
 
-const TABLE_RULE = /^\|(?:\s*:?-+:?\s*\|)+$/;
+const TABLE_RULE = /^\|(?:\s*:?-+:?\s*\|)+$/u;
 
 /**
  * The rows of a Markdown table as a table: the first row is its head.

@@ -2,17 +2,13 @@ import { useCallback, useEffect, useState } from "preact/hooks";
 import { errorText } from "../../shared/client/api.ts";
 import { navigate } from "../../shared/client/route.ts";
 import { useNow } from "../../shared/client/time.ts";
-import {
-  type BoardData,
-  BoardMain,
-  BoardSide,
-  type Connection,
-  loadBoard,
-  type Run,
-} from "./board.tsx";
+import type { BoardData, Connection, Run } from "./board.tsx";
+import { BoardMain, BoardSide, loadBoard } from "./board.tsx";
 import type { Sent } from "./composer.tsx";
-import { type BoardQuery, boardHref, knownLabels } from "./model.ts";
-import { loadThread, type ThreadData, ThreadPane } from "./pane.tsx";
+import type { BoardQuery } from "./model.ts";
+import { boardHref, knownLabels } from "./model.ts";
+import type { ThreadData } from "./pane.tsx";
+import { loadThread, ThreadPane } from "./pane.tsx";
 import { ChannelSetup } from "./setup.tsx";
 
 /** The Board page: the channels, the list of the threads of the view, and the pane of the open thread. */

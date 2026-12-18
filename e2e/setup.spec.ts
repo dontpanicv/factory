@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { type Api, api, FACTORY, unique } from "./factory.ts";
+import type { Api } from "./factory.ts";
+import { api, FACTORY, unique } from "./factory.ts";
 
 /** What the agents work with: projects, skills, secrets and shared resources. */
 
@@ -7,12 +8,12 @@ test.describe.configure({ mode: "serial" });
 
 const overview = async (factory: Api) => (await factory.get(FACTORY)).body;
 // The tests read the JSON of the API as it comes.
-const named = (list: any[], name: string) =>
+const named = (list: readonly Record<string, unknown>[], name: string) =>
   list.find((one) => one.name === name);
 
 test("the overview has each kind of definition", async ({ request }) => {
   const body = await overview(api(request));
-  expect(Object.keys(body).sort()).toEqual([
+  expect(Object.keys(body).toSorted((a, b) => a.localeCompare(b))).toEqual([
     "agents",
     "channels",
     "image",

@@ -2,9 +2,9 @@ import type { MessageView } from "@vercel/board";
 import type { VNode } from "preact";
 import { Inline, plain, Rich } from "../../shared/client/text.tsx";
 import { shortAge } from "../../shared/client/time.ts";
+import type { BoardQuery, TaskState, TaskView } from "./model.ts";
 import {
   actorName,
-  type BoardQuery,
   boardHref,
   continues,
   dayLabel,
@@ -16,8 +16,6 @@ import {
   STATE_MARK,
   sameDay,
   stateNow,
-  type TaskState,
-  type TaskView,
   titleOf,
   visibleLabels,
 } from "./model.ts";

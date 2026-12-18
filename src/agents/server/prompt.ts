@@ -13,7 +13,7 @@ export interface SkillHead {
   readonly path: string;
 }
 
-const ACTOR_PREFIX = /^(factory:user:|board:client:)/;
+const ACTOR_PREFIX = /^(?:factory:user:|board:client:)/u;
 
 /** An actor's ID as a name: `factory:user:ann` and `board:client:sre` are `ann` and `sre`. */
 export const actorName = (actor: string) => actor.replace(ACTOR_PREFIX, "");
@@ -42,11 +42,11 @@ export const threadText = (thread: ThreadView) => {
   ].join("\n");
 };
 
-const FRONT_MATTER = /^---\n([\s\S]*?)\n---/;
-const FRONT_NAME = /^name:\s*(.*)$/m;
-const FRONT_DESCRIPTION = /^description:\s*(.*)$/m;
-const FRONT_HIDDEN = /^disable-model-invocation:\s*true\s*$/m;
-const QUOTES = /^["']|["']$/g;
+const FRONT_MATTER = /^---\n(?<front>[\s\S]*?)\n---/u;
+const FRONT_NAME = /^name:\s*(?<value>.*)$/mu;
+const FRONT_DESCRIPTION = /^description:\s*(?<value>.*)$/mu;
+const FRONT_HIDDEN = /^disable-model-invocation:\s*true\s*$/mu;
+const QUOTES = /^["']|["']$/gu;
 
 const field = (pattern: RegExp, front: string) => {
   const [, value = ""] = front.match(pattern) ?? [];
@@ -82,7 +82,7 @@ const XML: Record<string, string> = {
   "<": "&lt;",
   ">": "&gt;",
 };
-const XML_SPECIAL = /[&<>"']/g;
+const XML_SPECIAL = /[&<>"']/gu;
 const escapeXml = (text: string) =>
   text.replace(XML_SPECIAL, (character) => XML[character] ?? character);
 

@@ -5,16 +5,11 @@ import { ChannelAgents } from "../../agents/client/agents.tsx";
 import { get, post } from "../../shared/client/api.ts";
 import { navigate } from "../../shared/client/route.ts";
 import { SideFoot } from "../../shared/client/side.tsx";
-import { Composer, type Sent } from "./composer.tsx";
+import type { Sent } from "./composer.tsx";
+import { Composer } from "./composer.tsx";
 import { ThreadRow, Timeline } from "./message.tsx";
-import {
-  type BoardQuery,
-  boardHref,
-  knownLabels,
-  type Show,
-  type TaskState,
-  titleOf,
-} from "./model.ts";
+import type { BoardQuery, Show, TaskState } from "./model.ts";
+import { boardHref, knownLabels, titleOf } from "./model.ts";
 
 /**
  * The board has three columns, as a mail client: a sidebar with Latest and the channels; the list of the
@@ -426,6 +421,7 @@ const Feed = (props: {
   useLayoutEffect(toBottom, [props.scope]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new last item moves the feed.
   useLayoutEffect(() => {
+    // biome-ignore lint/suspicious/noUnnecessaryConditions: the scroll handler sets the ref to false.
     if (pinned.current) {
       toBottom();
     } else if (props.last !== seen.current) {
@@ -436,10 +432,11 @@ const Feed = (props: {
   const scrolled = () => {
     const element = ref.current;
     if (element !== null) {
-      pinned.current =
+      const atBottom =
         element.scrollHeight - element.scrollTop - element.clientHeight <
         BOTTOM_SLACK_PX;
-      if (pinned.current) {
+      pinned.current = atBottom;
+      if (atBottom) {
         setBehind(false);
       }
     }

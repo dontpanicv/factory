@@ -24,7 +24,7 @@ export const SECRETS_TABLE = `CREATE TABLE secrets (
     updated_at INTEGER NOT NULL
   )`;
 
-export const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
+export const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/u;
 const SEALED = "v1:";
 const IV_BYTES = 12;
 const KEY_BYTES = 32;

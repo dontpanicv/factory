@@ -134,7 +134,7 @@ const columnsOf = (flow: Flow, out: Map<string, FlowEdge[]>) => {
     columns[column] = [...(columns[column] ?? []), node];
   }
   const sorted = columns.map((column) =>
-    (column ?? []).toSorted((a, b) => b.total - a.total)
+    column.toSorted((a, b) => b.total - a.total)
   );
   // A source stands at the height of the box that it sends most tasks to, so its line does not cross the others.
   const [sources = [], next = []] = sorted;

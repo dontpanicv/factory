@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { del, errorText, get, post } from "../../shared/client/api.ts";
 import { FACTORY } from "../../shared/client/overview.ts";
-import { fieldOf, type Run } from "./board.tsx";
-import { type BoardQuery, boardHref } from "./model.ts";
+import type { Run } from "./board.tsx";
+import { fieldOf } from "./board.tsx";
+import type { BoardQuery } from "./model.ts";
+import { boardHref } from "./model.ts";
 import {
   cronOf,
   describe,

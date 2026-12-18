@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { Board } from "@vercel/board";
 import { Cron, Effect, Schema } from "effect";
-import { type Definitions, definitions } from "../../shared/server/database.ts";
+import type { Definitions } from "../../shared/server/database.ts";
+import { definitions } from "../../shared/server/database.ts";
 import { text } from "../../shared/server/schema.ts";
 
 /**

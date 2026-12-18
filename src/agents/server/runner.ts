@@ -1,12 +1,11 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
+import type { Conversation, Submission } from "@earendil-works/pi-durable";
 import {
   AssistantEntry,
-  type Conversation,
   createRegistry,
   Harness,
   MemoryStorage,
-  type Submission,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { createFitImagesExtension } from "@earendil-works/pi-durable/images/fit";
@@ -17,18 +16,15 @@ import { Connection, RemoteExecutionEnv } from "@earendil-works/pi-env";
 import type { Board, MessageView } from "@vercel/board";
 import { resourceSpec } from "../../sandbox/server/resources.ts";
 import type { SandboxProvider } from "../../sandbox/server/sandbox.ts";
-import { type Agent, consumes } from "./agents.ts";
+import type { Agent } from "./agents.ts";
+import { consumes } from "./agents.ts";
 import { threadText } from "./prompt.ts";
 import type { Run, RunState } from "./runs.ts";
 import type { Stores } from "./stores.ts";
-import { boardTools, type RunContext } from "./tools.ts";
-import {
-  entriesOf,
-  type Step,
-  spentOf,
-  stepsOf,
-  textOf,
-} from "./transcript.ts";
+import type { RunContext } from "./tools.ts";
+import { boardTools } from "./tools.ts";
+import type { Step } from "./transcript.ts";
+import { entriesOf, spentOf, stepsOf, textOf } from "./transcript.ts";
 import { prepare } from "./workspace.ts";
 
 /**

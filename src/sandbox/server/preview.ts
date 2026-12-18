@@ -15,7 +15,8 @@ interface SocketData {
 }
 
 /** `<task>-<port>.<domain>`, with a port of the host or not. */
-const PREVIEW_HOST = /^([a-z0-9]+)-(\d{1,5})\.([^:]+)(?::\d+)?$/;
+const PREVIEW_HOST =
+  /^(?<task>[a-z0-9]+)-(?<port>\d{1,5})\.(?<domain>[^:]+)(?::\d+)?$/u;
 const HOP_BY_HOP = [
   "connection",
   "keep-alive",
@@ -25,7 +26,7 @@ const HOP_BY_HOP = [
   "transfer-encoding",
   "upgrade",
 ];
-const FACTORY_COOKIE = /^(?:(?:__Secure-)?better-auth\.|factory_local=)/;
+const FACTORY_COOKIE = /^(?:(?:__Secure-)?better-auth\.|factory_local=)/u;
 /** Local mode: Factory sends the browser here with its token, and the preview keeps the token in a cookie of its own host. */
 export const PREVIEW_SIGN_IN = "/.factory/sign-in";
 const LOCAL_COOKIE_AGE_SECONDS = 400 * 24 * 60 * 60;
