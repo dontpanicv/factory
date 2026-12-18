@@ -141,6 +141,49 @@ test("the sandbox has the agent's repository, and the agent reads its AGENTS.md 
   await factory.del(`${FACTORY}/agents/${reader}`);
 });
 
+test("Git uses each repository's own token on the same host", async ({
+  request,
+}) => {
+  const factory = api(request);
+  const reader = unique("e2e-git");
+  const desk = await channel(factory, `${room}/git`);
+  const projects = [
+    { branch: "main", url: "https://github.com/dontpanicv/factory.git" },
+    { branch: "master", url: "https://github.com/octocat/Hello-World.git" },
+  ].map((repo, index) => ({
+    ...repo,
+    name: unique(`e2e-repo-${index}`),
+    tokenSecret: `E2E_GIT_${index}_${Date.now()}`,
+  }));
+
+  try {
+    for (const repo of projects) {
+      // Public clones need no credentials. Check what Git would send if the host asked.
+      await factory.post(`${FACTORY}/secrets`, {
+        name: repo.tokenSecret,
+        value: repo.name,
+      });
+      await factory.post(`${FACTORY}/projects`, {
+        ...repo,
+        setup: `printf 'url=%s\\n\\n' "$(git remote get-url origin)" | GIT_TERMINAL_PROMPT=0 git credential fill | grep -Fxq 'password=${repo.name}'`,
+      });
+    }
+    await agent(factory, reader, {
+      channels: [desk],
+      projects: projects.map((repo) => repo.name),
+    });
+    const id = await task(factory, desk, "Answer with ready.");
+    const run = await ended(factory, id);
+    expect(run.state, run.note ?? "").toBe("done");
+  } finally {
+    await factory.del(`${FACTORY}/agents/${reader}`);
+    for (const repo of projects) {
+      await factory.del(`${FACTORY}/projects/${repo.name}`);
+      await factory.del(`${FACTORY}/secrets/${repo.tokenSecret}`);
+    }
+  }
+});
+
 test("an agent hands work to a different channel, and the flow has that way", async ({
   request,
 }) => {
