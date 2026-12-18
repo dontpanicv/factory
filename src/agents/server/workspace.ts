@@ -83,13 +83,14 @@ const checkout = async (
       `git config --global user.name ${quote(`${agent.name} (Factory agent)`)}`,
       `git config --global user.email ${quote(`${agent.name}@factory.local`)}`,
       "git config --global --add safe.directory '*'",
-      // Git asks this helper for the password: the token stays in the environment.
+      // Include the path so repositories on the same host can use different tokens.
       ...projects
         .filter((project) => project.tokenSecret !== "")
-        .map(
-          (project) =>
-            `git config --global credential.${quote(new URL(project.url).origin)}.helper ${quote(`!f() { echo username=x-access-token; echo "password=$${project.tokenSecret}"; }; f`)}`
-        ),
+        .map((project) => {
+          const { origin, pathname } = new URL(project.url);
+          const helper = `!f() { echo username=x-access-token; echo "password=$${project.tokenSecret}"; }; f`;
+          return `git config --global credential.${quote(origin + pathname)}.helper ${quote(helper)}`;
+        }),
     ].join(" && "),
     "The setup of Git"
   );
