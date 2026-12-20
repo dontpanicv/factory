@@ -15,8 +15,8 @@
     "verify": "bun run typecheck && bun run check && bun run test"
   },
   "dependencies": {
-    "@better-auth/mcp": "1.7.30",
-    "@better-auth/oauth-provider": "1.7.30",
+    "@better-auth/mcp": "1.7.31",
+    "@better-auth/oauth-provider": "1.7.31",
     "@earendil-works/chord": "1.10.0",
     "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-durable": "1.10.0",
@@ -27,7 +27,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@vercel/board": "0.87.1",
-    "better-auth": "1.7.30",
+    "better-auth": "1.7.31",
     "effect": "4.2.1",
     "google-auth-library": "^11.4.1",
     "preact": "^11.3.0",
