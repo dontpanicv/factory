@@ -65,7 +65,8 @@ Factory has one kind of test: end-to-end tests of the REST API, as a black box, 
   requests. They do not import code from `src` (Biome enforces this), and they do not open the pages.
 - Do not write unit tests, integration tests or tests of the pages. Prove each behaviour through the API: make the
   request, then read the result through the API as a person or an agent would see it.
-- `bun run test` starts a new instance with empty data (`e2e/.data`) and runs all tests against it.
+- `bun run test` starts a new instance with empty data (`e2e/.data`) and runs all tests against it. A second
+  instance in Google mode with dummy credentials (`GOOGLE_URL`) is for the sign-in up to the page of Google.
   `FACTORY_E2E_URL=<url> bun run test` runs them against an instance that runs already.
 - The tests of the agents (`e2e/work.spec.ts`) use real sandboxes and a real model: they need Docker and a model
   with credentials. `FACTORY_E2E_MODEL` selects the model. A full run takes approximately 3 minutes.

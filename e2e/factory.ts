@@ -13,6 +13,10 @@ export const SIGNED_IN = { cookie: `factory_local=${LOCAL_TOKEN}` };
 /** For a request context that must not be signed in: it replaces the cookie of `SIGNED_IN`. */
 export const NOT_SIGNED_IN = { cookie: "" };
 
+/** An instance in Google mode with dummy credentials, for what happens before Google has the person. */
+export const GOOGLE_PORT = 4413;
+export const GOOGLE_URL = `http://localhost:${GOOGLE_PORT}`;
+
 /** A name that no earlier run of the tests used: the tests can run again on the same instance. */
 export const unique = (name: string) =>
   `${name}-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;

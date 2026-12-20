@@ -133,6 +133,8 @@ const googleSignIn = Effect.gen(function* () {
   const params = new URL(web.url).searchParams;
   const next = params.get("next");
   const oauthQuery = params.get("oauth_query");
+  // Better Auth limits the sign-ins of each address: without it, all people share one limit.
+  const address = web.headers.get("x-forwarded-for");
   const response = yield* auth.handler(
     new Request(`${settings.baseUrl}/api/auth/sign-in/social`, {
       body: JSON.stringify({
@@ -144,6 +146,7 @@ const googleSignIn = Effect.gen(function* () {
       headers: {
         "content-type": "application/json",
         origin: new URL(settings.baseUrl).origin,
+        ...(address === null ? {} : { "x-forwarded-for": address }),
       },
       method: "POST",
     })

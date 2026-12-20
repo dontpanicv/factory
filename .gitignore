@@ -8,5 +8,6 @@ data/
 
 # End-to-end tests
 e2e/.data/
+e2e/.data-google/
 playwright-report/
 test-results/

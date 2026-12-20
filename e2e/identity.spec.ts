@@ -1,10 +1,18 @@
 import { expect, test } from "@playwright/test";
-import { api, BOARD, FACTORY, LOCAL_TOKEN, NOT_SIGNED_IN } from "./factory.ts";
+import {
+  api,
+  BOARD,
+  FACTORY,
+  GOOGLE_URL,
+  LOCAL_TOKEN,
+  NOT_SIGNED_IN,
+} from "./factory.ts";
 
 /** Who may use the API: the person at this computer, signed in with the token of local mode, with requests from Factory's own pages. */
 
 const FOREIGN_HOST = { host: "factory.example.com" };
 const FOREIGN_ORIGIN = { origin: "https://factory.example.com" };
+const GOOGLE = /^https:\/\/accounts\.google\.com\//u;
 
 test("the session is the person of this computer", async ({ request }) => {
   const session = await api(request).get("/api/session");
@@ -142,4 +150,24 @@ test("no other site can show Factory in a frame", async ({ request }) => {
       "frame-ancestors 'none'"
     );
   }
+});
+
+test("too many sign-ins from one address do not stop a person at a different address", async ({
+  request,
+}) => {
+  const signIn = async (address: string) => {
+    const response = await request.get(`${GOOGLE_URL}/login/google`, {
+      headers: { "x-forwarded-for": address },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(303);
+    return response.headers().location;
+  };
+  const refused = "/login?error=google_unavailable";
+  // Better Auth permits three sign-ins in ten seconds.
+  expect(await signIn("192.0.2.1")).toMatch(GOOGLE);
+  expect(await signIn("192.0.2.1")).toMatch(GOOGLE);
+  expect(await signIn("192.0.2.1")).toMatch(GOOGLE);
+  expect(await signIn("192.0.2.1")).toBe(refused);
+  expect(await signIn("192.0.2.2")).toMatch(GOOGLE);
 });
